@@ -1,0 +1,3190 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <!-- maximum-scale=1 hindrer at iPaden zoomer inn når du trykker i kodefeltet -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Min kodeeditor</title>
+
+  <!-- PWA: manifest, ikon og innstillinger for Hjem-skjermen -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="ikon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kodeeditor">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#0F1115">
+
+  <style>
+    /* =================================================================
+       CSS BOLK A: FARGER OG GRUNNOPPSETT
+       Alle farger ligger som variabler her, så de er lette å endre.
+       ================================================================= */
+    :root {
+      --bakgrunn: #0F1115;
+      --panel: #16181D;
+      --stripe: #121419;
+      --kant: #262A33;
+      --tekst: #E5E7EB;
+      --dempet: #9AA3B2;
+      --aksent: #2DD4BF;
+      --aksent-tekst: #0B2420;
+      --feil: #F87171;
+      --feil-lys: #FCA5A5;
+      --advarsel: #FCD34D;
+      --info: #7DD3FC;
+      --ok: #86EFAC;
+
+      --skrift: system-ui, -apple-system, "Segoe UI", sans-serif;
+      --kodeskrift: ui-monospace, Menlo, Consolas, monospace;
+      --kodestorrelse: 14px;
+      --linjehoyde: 22px;
+
+      /* Høyden på appen. JavaScript (bolk 11) setter den lik den synlige
+         delen av skjermen, så tastaturet på iPaden ikke dytter ting bort. */
+      --apphoyde: 100vh;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      /* Hindrer at iPaden gjør teksten større når den ligger. Uten dette
+         kan linjenumrene og de røde strekene havne på feil sted. */
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bakgrunn);
+      color: var(--tekst);
+      font-family: var(--skrift);
+      font-size: 15px;
+    }
+
+    [hidden] { display: none !important; }
+
+    .dempet { color: var(--dempet); }
+
+    /* Hver skjerm (oversikt og editor) fyller hele appen */
+    .skjerm {
+      height: var(--apphoyde);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Ikonene er små SVG-tegninger med streker */
+    svg.ikon {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+
+    /* =================================================================
+       CSS BOLK B: KNAPPER OG SKJEMAFELT
+       Alle knapper er minst 44px høye, så de er lette å treffe med fingeren.
+       ================================================================= */
+    button, select, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    .knapp {
+      min-height: 44px;
+      padding: 0 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--kant);
+      background: var(--panel);
+      color: var(--tekst);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .knapp:active { background: var(--kant); }
+
+    .knapp.aksent {
+      background: var(--aksent);
+      border-color: var(--aksent);
+      color: var(--aksent-tekst);
+      font-weight: 600;
+    }
+    .knapp.aksent:active { filter: brightness(0.9); }
+
+    .knapp.fare {
+      background: var(--feil);
+      border-color: var(--feil);
+      color: #2A0B0B;
+      font-weight: 600;
+    }
+
+    .ikonknapp {
+      width: 44px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--dempet);
+      cursor: pointer;
+      flex: none;
+    }
+    .ikonknapp:active { background: var(--kant); color: var(--tekst); }
+
+    input[type="search"], input[type="text"] {
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--kant);
+      background: var(--stripe);
+      padding: 0 12px;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+      font-size: 16px; /* 16px hindrer zoom på iPhone */
+    }
+    input:focus { border-color: var(--aksent); }
+
+    /* =================================================================
+       CSS BOLK C: TOPPFELT (felles for begge skjermene)
+       ================================================================= */
+    .toppfelt {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      min-height: 60px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--kant);
+      flex: none;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--aksent);
+      color: var(--aksent-tekst);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+
+    .apptittel {
+      font-size: 17px;
+      font-weight: 600;
+      margin: 0;
+      flex: 1;
+    }
+
+    /* Online/offline-merket */
+    .nettstatus {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--dempet);
+      white-space: nowrap;
+    }
+    .nettstatus::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+    .nettstatus.offline::before { background: var(--advarsel); }
+
+    /* =================================================================
+       CSS BOLK D: SKJERM 1 – PROSJEKTOVERSIKT
+       ================================================================= */
+    .oversikt-innhold {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 24px;
+    }
+
+    .oversikt-topp {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .oversikt-topp h2 { margin: 0; font-size: 26px; }
+    .oversikt-topp p { margin: 4px 0 0; }
+
+    .oversikt-verktoy {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .sokefelt {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .sokefelt svg {
+      position: absolute;
+      left: 12px;
+      color: var(--dempet);
+      pointer-events: none;
+    }
+    .sokefelt input { padding-left: 40px; width: 240px; }
+
+    /* Rutenettet med prosjektkort: 3 kolonner når iPaden ligger */
+    .rutenett {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .kort {
+      background: var(--panel);
+      border: 1px solid var(--kant);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .kort:active { border-color: var(--aksent); }
+
+    .kort-bilde {
+      height: 96px;
+      border-radius: 10px;
+      background: var(--stripe);
+      border: 1px solid var(--kant);
+      overflow: hidden;
+    }
+    .kort-bilde svg { width: 100%; height: 100%; display: block; }
+
+    .kort h3 {
+      margin: 0;
+      font-size: 17px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kort-meta {
+      font-size: 13px;
+      color: var(--dempet);
+    }
+
+    .kort-bunn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Statusvelgeren ser ut som et lite merke */
+    .statusvelger {
+      min-height: 44px;
+      border-radius: 22px;
+      border: 1px solid var(--kant);
+      background: var(--stripe);
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 600;
+      -webkit-appearance: none;
+      appearance: none;
+      cursor: pointer;
+      margin-right: auto;
+    }
+    .statusvelger.ide { color: var(--info); }
+    .statusvelger.arbeid { color: var(--advarsel); }
+    .statusvelger.klar { color: var(--ok); }
+
+    /* Kortet for nytt prosjekt har stiplet kant */
+    .kort.nytt {
+      border: 2px dashed var(--kant);
+      background: transparent;
+      align-items: center;
+      justify-content: center;
+      color: var(--dempet);
+      min-height: 220px;
+      font-weight: 600;
+    }
+    .kort.nytt svg { width: 32px; height: 32px; }
+
+    .tom-melding {
+      grid-column: 1 / -1;
+      color: var(--dempet);
+      padding: 8px 0;
+    }
+
+    .oversikt-innhold h3.seksjon {
+      margin: 32px 0 12px;
+      font-size: 17px;
+    }
+
+    /* Raden «Start fra mal» */
+    .malrad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .mal {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      min-height: 72px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--kant);
+      background: var(--panel);
+      cursor: pointer;
+    }
+    .mal:active { border-color: var(--aksent); }
+    .mal .mal-ikon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--stripe);
+      color: var(--aksent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+    .mal strong { display: block; }
+    .mal span.dempet { font-size: 13px; }
+
+    /* =================================================================
+       CSS BOLK E: SKJERM 2 – EDITORENS OPPSETT
+       Venstre: kode og problemer. Høyre: forhåndsvisning og konsoll.
+       ================================================================= */
+    .tittelfelt {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .prosjektnavn {
+      font-weight: 600;
+      font-size: 17px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .verktoy { display: flex; gap: 8px; }
+
+    .arbeidsflate {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .venstre {
+      flex: 1 1 55%;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hoyre {
+      flex: 1 1 45%;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--kant);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    /* Den mørke stripen øverst i hvert panel */
+    .panelstripe {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 6px 0 14px;
+      background: var(--stripe);
+      border-bottom: 1px solid var(--kant);
+      font-size: 13px;
+      font-weight: 600;
+      flex: none;
+    }
+    .panelstripe .hoyrestilt { margin-left: auto; }
+
+    .liten-knapp {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 0;
+      background: transparent;
+      color: var(--dempet);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .liten-knapp:active { color: var(--tekst); }
+
+    .kodepanel { flex: 1; }
+    .problempanel { flex: 0 0 auto; height: 150px; }
+    .visningpanel { flex: 1 1 60%; }
+    .konsollpanel { flex: 1 1 40%; }
+
+    /* Høykant: forhåndsvisningen havner under koden.
+       Forhåndsvisning og konsoll legges da ved siden av hverandre. */
+    @media (orientation: portrait) {
+      .arbeidsflate { flex-direction: column; }
+      .venstre { flex: 1 1 58%; }
+      .hoyre { flex: 1 1 42%; flex-direction: row; }
+      .visningpanel { flex: 1 1 60%; }
+      .konsollpanel { flex: 1 1 40%; }
+      .problempanel { height: 120px; }
+    }
+
+    /* Smale skjermer (iPhone): skjul tekst på knappene, vis bare ikon */
+    @media (max-width: 700px) {
+      .verktoy .knapp span.knappetekst { display: none; }
+      .verktoy .knapp { padding: 0 12px; }
+      .sokefelt input { width: 100%; }
+      .rutenett, .malrad { grid-template-columns: 1fr; }
+    }
+
+    /* =================================================================
+       CSS BOLK F: FANER FOR FILENE
+       ================================================================= */
+    .faner {
+      display: flex;
+      align-items: stretch;
+      overflow-x: auto;
+      background: var(--stripe);
+      border-bottom: 1px solid var(--kant);
+      flex: none;
+      scrollbar-width: none;
+    }
+    .faner::-webkit-scrollbar { display: none; }
+
+    .fane {
+      display: flex;
+      align-items: center;
+      border-right: 1px solid var(--kant);
+      color: var(--dempet);
+      flex: none;
+    }
+    .fane.aktiv {
+      background: var(--panel);
+      color: var(--tekst);
+      box-shadow: inset 0 -2px 0 var(--aksent);
+    }
+    .fane-navn {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 0;
+      background: transparent;
+      font-family: var(--kodeskrift);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .fane .ikonknapp { width: 36px; }
+
+    /* Liten prikk på fanen når filen har feil eller advarsler */
+    .prikk {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .prikk.feil { background: var(--feil); }
+    .prikk.advarsel { background: var(--advarsel); }
+
+    .ny-fil {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 0;
+      background: transparent;
+      color: var(--aksent);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      flex: none;
+    }
+    .ny-fil svg { width: 16px; height: 16px; }
+
+    /* =================================================================
+       CSS BOLK G: KODEFELTET MED LINJENUMRE OG BØLGESTREKER
+       Tre lag ligger oppå hverandre:
+         1. linjenumrene til venstre
+         2. «bakgrunnen» med usynlig tekst som har røde/gule streker under
+         3. selve tekstfeltet (textarea) øverst, med gjennomsiktig bakgrunn
+       Alle tre MÅ ha samme skrift, størrelse, linjehøyde og luft i toppen.
+       ================================================================= */
+    .kodeomrade {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      background: var(--panel);
+    }
+
+    .linjenumre {
+      width: 52px;
+      flex: none;
+      overflow: hidden;
+      background: var(--stripe);
+      border-right: 1px solid var(--kant);
+      position: relative;
+    }
+
+    .linjenumre-innhold, .bakgrunn-innhold {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 0;
+      will-change: transform;
+    }
+
+    .linjenr {
+      height: var(--linjehoyde);
+      line-height: var(--linjehoyde);
+      font-family: var(--kodeskrift);
+      font-size: 12px;
+      color: #5B6270;
+      text-align: right;
+      padding-right: 10px;
+    }
+    .linjenr.feil { color: var(--feil); font-weight: 700; }
+    .linjenr.advarsel { color: var(--advarsel); font-weight: 700; }
+
+    .kodeflate {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+    }
+
+    .bakgrunn {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none; /* trykk går rett gjennom, ned i tekstfeltet */
+    }
+    .bakgrunn-innhold { right: auto; min-width: 100%; }
+
+    .linje, #kode {
+      font-family: var(--kodeskrift);
+      font-size: var(--kodestorrelse);
+      line-height: var(--linjehoyde);
+      tab-size: 2;
+      -moz-tab-size: 2;
+      font-variant-ligatures: none;
+      letter-spacing: 0;
+    }
+
+    .linje {
+      height: var(--linjehoyde);
+      white-space: pre;
+      padding: 0 14px;
+      color: transparent; /* teksten er usynlig, bare streken synes */
+    }
+
+    /* Linjer med feil får en svak farge i bakgrunnen og bølgestrek under */
+    .linje.feil { background: rgba(248, 113, 113, 0.10); }
+    .linje.advarsel { background: rgba(252, 211, 77, 0.08); }
+
+    .linje.feil .strek,
+    .linje.advarsel .strek {
+      text-decoration-line: underline;
+      text-decoration-style: wavy;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 4px;
+      text-decoration-skip-ink: none;
+      -webkit-text-decoration-line: underline;
+      -webkit-text-decoration-style: wavy;
+    }
+    .linje.feil .strek {
+      text-decoration-color: var(--feil);
+      -webkit-text-decoration-color: var(--feil);
+    }
+    .linje.advarsel .strek {
+      text-decoration-color: var(--advarsel);
+      -webkit-text-decoration-color: var(--advarsel);
+    }
+
+    #kode {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      padding: 10px 14px;
+      background: transparent;
+      color: var(--tekst);
+      caret-color: var(--aksent);
+      resize: none;
+      outline: none;
+      white-space: pre;
+      overflow: auto;
+      -webkit-appearance: none;
+      appearance: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* =================================================================
+       CSS BOLK H: PROBLEMER, FORHÅNDSVISNING OG KONSOLL
+       ================================================================= */
+    .telling { font-weight: 500; color: var(--dempet); }
+    .telling .feiltall { color: var(--feil-lys); }
+    .telling .advarseltall { color: var(--advarsel); }
+    .telling .oktekst { color: var(--ok); }
+
+    .problemliste {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .problem {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border: 0;
+      border-bottom: 1px solid var(--kant);
+      background: transparent;
+      text-align: left;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .problem:active { background: var(--stripe); }
+    .problem .sted {
+      font-family: var(--kodeskrift);
+      color: var(--dempet);
+      white-space: nowrap;
+    }
+    .problem.feil svg { color: var(--feil); }
+    .problem.advarsel svg { color: var(--advarsel); }
+
+    #visning {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #FFFFFF; /* forhåndsvisningen er en hvit flate */
+    }
+
+    .konsoll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+      font-family: var(--kodeskrift);
+      font-size: 13px;
+      line-height: 20px;
+    }
+
+    .konsoll-linje {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 3px 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .konsoll-linje .merke { flex: none; width: 12px; color: var(--dempet); }
+    .konsoll-linje .melding { flex: 1; min-width: 0; }
+    .konsoll-linje.log { color: var(--tekst); }
+    .konsoll-linje.info { color: var(--info); }
+    .konsoll-linje.warn { color: var(--advarsel); background: rgba(252, 211, 77, 0.06); }
+    .konsoll-linje.error { color: var(--feil-lys); background: rgba(248, 113, 113, 0.08); }
+    .konsoll-linje.system { color: var(--dempet); }
+
+    /* Knappen som hopper til linjen der feilen er */
+    .hopp {
+      flex: none;
+      min-height: 32px;
+      margin: -6px 0;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--kant);
+      background: var(--stripe);
+      color: var(--feil-lys);
+      font-family: var(--kodeskrift);
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    /* =================================================================
+       CSS BOLK I: STATUSLINJE, DIALOG OG BESKJED
+       ================================================================= */
+    .statuslinje {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      min-height: 32px;
+      padding: 0 16px;
+      background: var(--stripe);
+      border-top: 1px solid var(--kant);
+      font-size: 12px;
+      color: var(--dempet);
+      flex: none;
+    }
+    .statuslinje .markor { margin-left: auto; font-family: var(--kodeskrift); }
+    .lagret-status.lagrer { color: var(--advarsel); }
+    .lagret-status.feil { color: var(--feil); }
+
+    dialog {
+      border: 1px solid var(--kant);
+      border-radius: 14px;
+      background: var(--panel);
+      color: var(--tekst);
+      padding: 20px;
+      width: min(440px, 92vw);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    dialog h2 { margin: 0 0 8px; font-size: 18px; }
+    dialog p { margin: 0 0 14px; color: var(--dempet); line-height: 1.45; white-space: pre-line; }
+    dialog input { width: 100%; margin-bottom: 16px; }
+    .dialogknapper {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .beskjed {
+      position: fixed;
+      left: 50%;
+      bottom: 48px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 8px 8px 16px;
+      border-radius: 12px;
+      background: #1E2128;
+      border: 1px solid var(--kant);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      max-width: 92vw;
+      z-index: 10;
+      min-height: 52px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================================================================
+       SKJERM 1: PROSJEKTOVERSIKT
+       =================================================================== -->
+  <section id="oversikt" class="skjerm">
+    <header class="toppfelt">
+      <div class="logo"><span data-ikon="logo"></span></div>
+      <h1 class="apptittel">Min kodeeditor</h1>
+      <span class="nettstatus">Online</span>
+    </header>
+
+    <main class="oversikt-innhold">
+      <div class="oversikt-topp">
+        <div>
+          <h2>Mine prosjekter</h2>
+          <p id="antallProsjekter" class="dempet">0 prosjekter</p>
+        </div>
+        <div class="oversikt-verktoy">
+          <label class="sokefelt">
+            <span data-ikon="sok"></span>
+            <input id="sok" type="search" placeholder="Søk i prosjekter" autocomplete="off">
+          </label>
+          <button id="importerKnapp" class="knapp" type="button"><span data-ikon="importer"></span>Importer</button>
+          <button id="nyttProsjektKnapp" class="knapp aksent" type="button"><span data-ikon="pluss"></span>Nytt prosjekt</button>
+        </div>
+      </div>
+
+      <div id="kortRutenett" class="rutenett"></div>
+
+      <h3 class="seksjon">Start fra mal</h3>
+      <div id="malRad" class="malrad"></div>
+    </main>
+  </section>
+
+  <!-- ===================================================================
+       SKJERM 2: EDITOR
+       =================================================================== -->
+  <section id="editor" class="skjerm" hidden>
+    <header class="toppfelt">
+      <button id="tilbakeKnapp" class="ikonknapp" type="button" aria-label="Tilbake til prosjektene"><span data-ikon="tilbake"></span></button>
+      <div class="tittelfelt">
+        <span id="prosjektNavn" class="prosjektnavn"></span>
+        <span class="dempet">/</span>
+        <span id="filnavnVisning" class="dempet"></span>
+      </div>
+      <div class="verktoy">
+        <button id="apneKnapp" class="knapp" type="button"><span data-ikon="mappe"></span><span class="knappetekst">Åpne</span></button>
+        <button id="lagreKnapp" class="knapp" type="button"><span data-ikon="sky"></span><span class="knappetekst">Lagre i iCloud</span></button>
+        <button id="kjorKnapp" class="knapp aksent" type="button"><span data-ikon="kjor"></span><span class="knappetekst">Kjør</span></button>
+      </div>
+    </header>
+
+    <main class="arbeidsflate">
+      <div class="venstre">
+        <div class="panel kodepanel">
+          <!-- Fanene fylles av tegnFaner() i bolk 6 -->
+          <div id="faner" class="faner"></div>
+
+          <div class="kodeomrade">
+            <div class="linjenumre">
+              <div id="linjenumreInnhold" class="linjenumre-innhold"></div>
+            </div>
+            <div class="kodeflate">
+              <div class="bakgrunn">
+                <div id="bakgrunnInnhold" class="bakgrunn-innhold"></div>
+              </div>
+              <!-- wrap="off": lange linjer brytes ikke, så linjenumrene stemmer.
+                   autocorrect/autocapitalize/spellcheck av: iPaden skal ikke «rette» koden. -->
+              <textarea id="kode" wrap="off" spellcheck="false" autocorrect="off"
+                        autocapitalize="off" autocomplete="off" aria-label="Kode"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel problempanel">
+          <div class="panelstripe">
+            <span>Problemer</span>
+            <span id="problemTelling" class="telling"></span>
+          </div>
+          <ul id="problemListe" class="problemliste"></ul>
+        </div>
+      </div>
+
+      <div class="hoyre">
+        <div class="panel visningpanel">
+          <div class="panelstripe">
+            <span>Forhåndsvisning</span>
+            <span id="kjortFil" class="dempet hoyrestilt" style="font-weight:500; padding-right:8px"></span>
+          </div>
+          <iframe id="visning" title="Forhåndsvisning"></iframe>
+        </div>
+
+        <div class="panel konsollpanel">
+          <div class="panelstripe">
+            <span>Konsoll</span>
+            <button id="tomKnapp" class="liten-knapp hoyrestilt" type="button">Tøm</button>
+          </div>
+          <div id="konsoll" class="konsoll"></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="statuslinje">
+      <span id="lagretStatus" class="lagret-status">Lagret</span>
+      <span class="nettstatus">Online</span>
+      <span id="markorPos" class="markor">Linje 1, kolonne 1</span>
+    </footer>
+  </section>
+
+  <!-- Felles dialog for spørsmål som «Nytt navn?» og «Slette?» (bolk 16) -->
+  <dialog id="dialog">
+    <form method="dialog" id="dialogSkjema">
+      <h2 id="dialogTittel"></h2>
+      <p id="dialogTekst"></p>
+      <input id="dialogFelt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div id="dialogKnapper" class="dialogknapper"></div>
+    </form>
+  </dialog>
+
+  <!-- Liten beskjed nederst på skjermen (bolk 16) -->
+  <div id="beskjed" class="beskjed" hidden>
+    <span id="beskjedTekst"></span>
+    <button id="beskjedKnapp" class="knapp aksent" type="button" hidden></button>
+  </div>
+
+  <!-- Skjulte filvelgere. Knappene «Åpne» og «Importer» trykker på dem. -->
+  <input id="filvelger" type="file" multiple hidden>
+  <input id="importvelger" type="file" accept=".json,application/json" hidden>
+
+  <!-- JSHint må lastes før vårt eget script, fordi feilsjekken bruker det -->
+  <script src="jshint.js"></script>
+
+  <script>
+    'use strict';
+
+    // =====================================================================
+    // BOLK 1: ELEMENTER OG TILSTAND
+    // Her finner vi elementene på siden og lager variablene appen husker.
+    // =====================================================================
+
+    // Elementer på skjerm 1 (oversikten)
+    const oversiktSkjerm = document.getElementById('oversikt');
+    const kortRutenett = document.getElementById('kortRutenett');
+    const malRad = document.getElementById('malRad');
+    const sokefelt = document.getElementById('sok');
+    const antallProsjekter = document.getElementById('antallProsjekter');
+
+    // Elementer på skjerm 2 (editoren)
+    const editorSkjerm = document.getElementById('editor');
+    const kodefelt = document.getElementById('kode');
+    const visning = document.getElementById('visning');
+    const konsoll = document.getElementById('konsoll');
+    const faner = document.getElementById('faner');
+    const linjenumreInnhold = document.getElementById('linjenumreInnhold');
+    const bakgrunnInnhold = document.getElementById('bakgrunnInnhold');
+    const problemListe = document.getElementById('problemListe');
+    const problemTelling = document.getElementById('problemTelling');
+    const prosjektNavn = document.getElementById('prosjektNavn');
+    const filnavnFelt = document.getElementById('filnavnVisning');
+    const kjortFil = document.getElementById('kjortFil');
+    const lagretStatus = document.getElementById('lagretStatus');
+    const markorPos = document.getElementById('markorPos');
+    const filvelger = document.getElementById('filvelger');
+    const importvelger = document.getElementById('importvelger');
+
+    // Tilstand: det appen husker mens den kjører
+    let prosjekt = null;     // prosjektet som er åpent i editoren
+    let aktivFil = null;     // filen som vises i kodefeltet ({ navn, innhold })
+    let sisteFunn = [];      // feil og advarsler fra siste feilsjekk
+    let sisteKart = [];      // hvilken fil og linje hver linje i forhåndsvisningen kom fra
+    let lagreTidtaker = null;
+    let sjekkTidtaker = null;
+
+    // Statusene et prosjekt kan ha. «klasse» bestemmer fargen på merket.
+    const STATUSER = [
+      { navn: 'Idé', klasse: 'ide' },
+      { navn: 'Under arbeid', klasse: 'arbeid' },
+      { navn: 'PWA klar', klasse: 'klar' }
+    ];
+
+    // Ikonene appen bruker. Hvert ikon er streker (SVG-stier) i en 24x24-rute.
+    const IKONER = {
+      logo: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+      sok: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-4-4',
+      pluss: 'M12 5v14M5 12h14',
+      importer: 'M12 20V8M7 13l5-5 5 5M5 4h14',
+      eksporter: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+      tilbake: 'M15 18l-6-6 6-6',
+      mappe: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+      sky: 'M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5M12 12v8M9 15l3-3 3 3',
+      kjor: 'M7 5l12 7-12 7z',
+      blyant: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+      soppel: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+      meny: 'M5 12h.01M12 12h.01M19 12h.01',
+      fil: 'M6 3h8l4 4v14H6zM14 3v4h4',
+      liste: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+      app: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2',
+      feil: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8v5M12 16h.01',
+      advarsel: 'M12 3l10 18H2zM12 10v4M12 17h.01'
+    };
+
+    // Lager et SVG-ikon som tekst, for eksempel ikon('pluss')
+    function ikon(navn) {
+      return '<svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="' + IKONER[navn] + '"/></svg>';
+    }
+
+    // Bytter ut alle <span data-ikon="..."> i HTML-en med riktig ikon
+    function settInnIkoner() {
+      document.querySelectorAll('[data-ikon]').forEach((plass) => {
+        plass.outerHTML = ikon(plass.dataset.ikon);
+      });
+    }
+
+    // Liten hjelper som lager et element med klasse og tekst
+    function lag(tagg, klasse, tekst) {
+      const element = document.createElement(tagg);
+      if (klasse) element.className = klasse;
+      if (tekst !== undefined) element.textContent = tekst;
+      return element;
+    }
+
+    // Finner en fil i et prosjekt ut fra navnet, eller undefined
+    function finnFil(p, navn) {
+      return p.filer.find((fil) => fil.navn === navn);
+    }
+
+    // Gir et unikt navn, for eksempel «Mitt prosjekt 2» hvis navnet er tatt
+    function unikNavn(navn, opptatte) {
+      if (!opptatte.includes(navn)) return navn;
+      let nummer = 2;
+      while (opptatte.includes(navn + ' ' + nummer)) nummer++;
+      return navn + ' ' + nummer;
+    }
+
+    // Lager en tilfeldig id til nye prosjekter
+    function nyId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    // Finner hvilket linjenummer (fra 1) et tegn i teksten står på
+    function linjeVed(tekst, indeks) {
+      return tekst.slice(0, indeks).split('\n').length;
+    }
+
+    // Finner kolonnen (fra 1) til et tegn i teksten
+    function kolonneVed(tekst, indeks) {
+      return indeks - tekst.lastIndexOf('\n', indeks - 1);
+    }
+
+    // Filendelsen i små bokstaver, for eksempel «js» for «app.js»
+    function endelse(filnavn) {
+      const punktum = filnavn.lastIndexOf('.');
+      return punktum === -1 ? '' : filnavn.slice(punktum + 1).toLowerCase();
+    }
+
+
+    // =====================================================================
+    // BOLK 2: LAGRING
+    // Prosjektene lagres i IndexedDB, en database i nettleseren som tåler
+    // mye mer enn localStorage. localStorage bruker vi bare til små ting,
+    // alltid med prefikset «kodeeditor:», så appene dine ikke overskriver dem.
+    // =====================================================================
+
+    const PREFIKS = 'kodeeditor:';
+    const DB_NAVN = 'kodeeditor-db';
+    const LAGER = 'prosjekter';
+
+    // Henter en liten verdi fra localStorage (med prefiks)
+    function hentLokalt(navn) {
+      try {
+        return localStorage.getItem(PREFIKS + navn);
+      } catch (feil) {
+        return null; // lagring kan være slått av i privat modus
+      }
+    }
+
+    // Lagrer en liten verdi i localStorage (med prefiks)
+    function lagreLokalt(navn, verdi) {
+      try {
+        localStorage.setItem(PREFIKS + navn, verdi);
+      } catch (feil) {
+        // Går det ikke, gjør vi ingenting. Appen skal ikke krasje.
+      }
+    }
+
+    // IndexedDB bruker «forespørsler» med onsuccess/onerror.
+    // Denne hjelperen gjør dem om til et løfte (Promise), så vi kan bruke await.
+    function somLofte(foresporsel) {
+      return new Promise((ok, feil) => {
+        foresporsel.onsuccess = () => ok(foresporsel.result);
+        foresporsel.onerror = () => feil(foresporsel.error);
+      });
+    }
+
+    // Åpner databasen (bare én gang). Første gang lages lageret «prosjekter».
+    let databaseLofte = null;
+    function apneDatabase() {
+      if (!databaseLofte) {
+        const foresporsel = indexedDB.open(DB_NAVN, 1);
+        foresporsel.onupgradeneeded = () => {
+          foresporsel.result.createObjectStore(LAGER, { keyPath: 'id' });
+        };
+        databaseLofte = somLofte(foresporsel);
+      }
+      return databaseLofte;
+    }
+
+    // Gir oss lageret, klart til å lese («readonly») eller skrive («readwrite»)
+    async function hentLager(modus) {
+      const database = await apneDatabase();
+      return database.transaction(LAGER, modus).objectStore(LAGER);
+    }
+
+    async function hentAlleProsjekter() {
+      const lager = await hentLager('readonly');
+      return somLofte(lager.getAll());
+    }
+
+    async function hentProsjekt(id) {
+      const lager = await hentLager('readonly');
+      return somLofte(lager.get(id));
+    }
+
+    async function lagreProsjekt(p) {
+      const lager = await hentLager('readwrite');
+      return somLofte(lager.put(p));
+    }
+
+    async function slettProsjekt(id) {
+      const lager = await hentLager('readwrite');
+      return somLofte(lager.delete(id));
+    }
+
+    // Lagrer det åpne prosjektet litt etter at du har sluttet å skrive.
+    // Da slipper vi å skrive til databasen ved hvert eneste tastetrykk.
+    function planleggLagring() {
+      visLagretStatus('lagrer');
+      clearTimeout(lagreTidtaker);
+      lagreTidtaker = setTimeout(lagreNaa, 600);
+    }
+
+    // Lagrer det åpne prosjektet med en gang
+    async function lagreNaa() {
+      clearTimeout(lagreTidtaker);
+      lagreTidtaker = null;
+      if (!prosjekt) return;
+      try {
+        await lagreProsjekt(prosjekt);
+        visLagretStatus('lagret');
+      } catch (feil) {
+        visLagretStatus('feil');
+        console.error('Klarte ikke å lagre:', feil);
+      }
+    }
+
+    // Viser «Lagret», «Lagrer …» eller en feil i statuslinjen
+    function visLagretStatus(tilstand) {
+      lagretStatus.className = 'lagret-status ' + tilstand;
+      if (tilstand === 'lagrer') lagretStatus.textContent = 'Lagrer …';
+      else if (tilstand === 'feil') lagretStatus.textContent = 'Klarte ikke å lagre';
+      else lagretStatus.textContent = 'Lagret automatisk';
+    }
+
+    // Lagre med en gang hvis du bytter app eller lukker editoren
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && lagreTidtaker) lagreNaa();
+    });
+
+    // Første versjon av editoren lagret koden i localStorage under «minKode».
+    // Finnes den, flytter vi den inn i et prosjekt, én gang.
+    async function flyttGammelKode() {
+      if (hentLokalt('flyttet') === 'ja') return;
+      let gammel = null;
+      try {
+        gammel = localStorage.getItem('minKode') || hentLokalt('minKode');
+      } catch (feil) { /* lagring er slått av */ }
+      if (gammel && gammel.trim() !== '') {
+        await lagreProsjekt(lagNyttProsjekt('Fra første versjon', [{ navn: 'index.html', innhold: gammel }]));
+      }
+      lagreLokalt('flyttet', 'ja');
+    }
+
+    // Ber nettleseren om å ikke slette dataene våre når det blir lite plass
+    function bePersistentLagring() {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+    }
+
+
+    // =====================================================================
+    // BOLK 3: SPIONEN
+    // Spionen er et lite script som legges inn først i forhåndsvisningen.
+    // Den fanger console.log, feil, filer som mangler og feil i async-kode,
+    // og sender dem til editoren med postMessage.
+    //
+    // Vi skriver spionen som en vanlig funksjon, så den er lett å lese.
+    // Før kjøring gjøres den om til tekst med spion.toString().
+    // Funksjonen kjører INNE I forhåndsvisningen, ikke i editoren.
+    // =====================================================================
+
+    function spion(prosjektfiler) {
+      // Sender en beskjed til editoren
+      function send(type, tekst, linje, kolonne) {
+        parent.postMessage({ fraSpion: true, type: type, tekst: tekst, linje: linje, kolonne: kolonne }, '*');
+      }
+
+      // Gjør en verdi om til lesbar tekst, for eksempel { navn: "Ola" }
+      function tilTekst(verdi) {
+        if (typeof verdi === 'string') return verdi;
+        if (verdi instanceof Error) return verdi.name + ': ' + verdi.message;
+        if (verdi === undefined) return 'undefined';
+        if (typeof verdi === 'function') return 'ƒ ' + (verdi.name || 'anonym') + '()';
+        if (verdi instanceof Element) return '<' + verdi.tagName.toLowerCase() + '>';
+        try {
+          return JSON.stringify(verdi);
+        } catch (feil) {
+          return String(verdi);
+        }
+      }
+
+      // Finner linje og kolonne i en «stack» (sporet etter en feil)
+      function finnPosisjon(stack) {
+        const treff = /about:srcdoc:(\d+):(\d+)/.exec(String(stack || ''));
+        if (!treff) return {};
+        return { linje: Number(treff[1]), kolonne: Number(treff[2]) };
+      }
+
+      // Rydder i en filsti: fjerner «./», «?v=2» og «#noe»
+      function rensSti(sti) {
+        return decodeURIComponent(sti.split('#')[0].split('?')[0]).replace(/^\.?\//, '');
+      }
+
+      // Er stien en fil i prosjektet (ikke http://, mailto: eller lignende)?
+      function erLokal(sti) {
+        return !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(sti);
+      }
+
+      // 1. Fang console.log, info, warn og error
+      ['log', 'info', 'warn', 'error'].forEach(function (navn) {
+        const original = console[navn];
+        console[navn] = function () {
+          const deler = Array.prototype.map.call(arguments, tilTekst);
+          send(navn, deler.join(' '));
+          original.apply(console, arguments);
+        };
+      });
+      console.clear = function () { send('clear', ''); };
+
+      // 2. Fang feil. «true» betyr at vi også får beskjed når en fil
+      //    (bilde, CSS, script) ikke finnes.
+      window.addEventListener('error', function (hendelse) {
+        const element = hendelse.target;
+        if (element && element !== window && element.tagName) {
+          const sti = element.getAttribute('src') || element.getAttribute('href') || '';
+          send('error', 'Fant ikke filen «' + sti + '» (<' + element.tagName.toLowerCase() + '>)');
+          return;
+        }
+        send('error', hendelse.message, hendelse.lineno, hendelse.colno);
+      }, true);
+
+      // 3. Fang feil i async-kode (et løfte som feiler uten .catch)
+      window.addEventListener('unhandledrejection', function (hendelse) {
+        const grunn = hendelse.reason;
+        const posisjon = finnPosisjon(grunn && grunn.stack);
+        send('error', 'Feil i async-kode: ' + tilTekst(grunn), posisjon.linje, posisjon.kolonne);
+      });
+
+      // 4. fetch('data.json') svarer med filen fra prosjektet ditt
+      const ekteFetch = window.fetch;
+      window.fetch = function (adresse, valg) {
+        if (typeof adresse === 'string' && erLokal(adresse)) {
+          const navn = rensSti(adresse);
+          if (Object.prototype.hasOwnProperty.call(prosjektfiler, navn)) {
+            const type = /\.json$/i.test(navn) ? 'application/json' : 'text/plain';
+            return Promise.resolve(new Response(prosjektfiler[navn], { status: 200, headers: { 'Content-Type': type } }));
+          }
+          send('error', 'Fant ikke filen «' + adresse + '» (fetch)');
+          return Promise.resolve(new Response('Fant ikke filen', { status: 404 }));
+        }
+        return ekteFetch.call(window, adresse, valg);
+      };
+
+      // 5. Lenker til andre HTML-filer i prosjektet åpnes i forhåndsvisningen
+      document.addEventListener('click', function (hendelse) {
+        const lenke = hendelse.target.closest ? hendelse.target.closest('a[href]') : null;
+        if (!lenke) return;
+        const href = lenke.getAttribute('href');
+        if (href.charAt(0) === '#' || !erLokal(href)) return;
+        hendelse.preventDefault();
+        const navn = rensSti(href);
+        if (Object.prototype.hasOwnProperty.call(prosjektfiler, navn) && /\.html?$/i.test(navn)) {
+          send('naviger', navn);
+        } else {
+          send('error', 'Fant ikke siden «' + href + '» (lenke)');
+        }
+      });
+
+      // 6. Service worker kan ikke testes her. Vi sier fra i stedet for å feile.
+      if (navigator.serviceWorker) {
+        navigator.serviceWorker.register = function () {
+          send('info', 'Service worker registreres ikke i forhåndsvisningen. Test den med ekte filer på GitHub Pages.');
+          return new Promise(function () {}); // blir aldri ferdig, og gir ingen feil
+        };
+      }
+    }
+
+
+    // =====================================================================
+    // BOLK 4: KONSOLLEN
+    // Viser meldinger fra spionen. Feil med linjenummer blir en knapp
+    // som hopper til riktig linje i riktig fil.
+    // =====================================================================
+
+    // Tegnet foran hver type melding
+    const KONSOLLMERKER = { log: '›', info: 'i', warn: '!', error: '×', system: '·' };
+
+    // Skriver en linje i konsollen. «sted» er { fil, linje, kolonne } eller null.
+    function skrivTilKonsoll(type, tekst, sted) {
+      const rad = lag('div', 'konsoll-linje ' + type);
+      rad.appendChild(lag('span', 'merke', KONSOLLMERKER[type] || '›'));
+      rad.appendChild(lag('span', 'melding', tekst));
+
+      if (sted && sted.fil) {
+        const knapp = lag('button', 'hopp', sted.fil + ':' + sted.linje);
+        knapp.type = 'button';
+        knapp.addEventListener('click', () => gaTilLinje(sted.fil, sted.linje, sted.kolonne));
+        rad.appendChild(knapp);
+      }
+
+      konsoll.appendChild(rad);
+
+      // Ikke la konsollen vokse i det uendelige
+      while (konsoll.children.length > 500) konsoll.firstChild.remove();
+      konsoll.scrollTop = konsoll.scrollHeight;
+    }
+
+    function tomKonsoll() {
+      konsoll.textContent = '';
+    }
+
+    // Gjør et linjenummer i forhåndsvisningen om til riktig fil og linje.
+    // sisteKart lages når filene slås sammen (bolk 8).
+    function finnSted(linje, kolonne) {
+      if (!linje) return null;
+      const sted = sisteKart[linje - 1];
+      if (!sted || sted.fil === SPION) return null;
+      return { fil: sted.fil, linje: sted.linje, kolonne: kolonne };
+    }
+
+    // Tar imot beskjeder fra spionen
+    window.addEventListener('message', (hendelse) => {
+      if (hendelse.source !== visning.contentWindow) return; // bare fra forhåndsvisningen
+      const data = hendelse.data;
+      if (!data || !data.fraSpion) return;
+
+      if (data.type === 'clear') {
+        tomKonsoll();
+      } else if (data.type === 'naviger') {
+        kjor(data.tekst);
+      } else {
+        skrivTilKonsoll(data.type, data.tekst, finnSted(data.linje, data.kolonne));
+      }
+    });
+
+
+    // =====================================================================
+    // BOLK 5: FEILSJEKK
+    // JSHint sjekker JavaScript, både i .js-filer og inne i <script> i HTML.
+    // JSON-filer sjekkes med JSON.parse. HTML-sjekken ligger i bolk 5b.
+    // Hvert «funn» ser slik ut:
+    //   { fil, linje, kolonne, type: 'feil' eller 'advarsel', melding, kilde }
+    // =====================================================================
+
+    // Innstillinger for JSHint
+    const jshintValg = {
+      esversion: 11,   // moderne JavaScript (let, const, =>, async, ?. osv.)
+      undef: true,     // si fra om variabler som ikke finnes, som «poen»
+      browser: true,   // window, document osv. finnes
+      devel: true,     // console og alert finnes
+      laxbreak: true   // tillat linjeskift foran + og &&
+    };
+
+    // Navn som finnes i nettleseren (og i service workere), men som JSHint
+    // ikke kjenner. Uten denne listen ville for eksempel «caches» i sw.js
+    // blitt vist som feil.
+    const NETTLESERNAVN = ['indexedDB', 'IDBKeyRange', 'caches', 'clients', 'self',
+      'registration', 'skipWaiting', 'importScripts', 'structuredClone', 'crypto',
+      'ResizeObserver', 'AbortController', 'BroadcastChannel', 'visualViewport',
+      'customElements', 'AudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance'];
+
+    // Norske meldinger for de vanligste feilene. {a}, {b} … byttes ut med
+    // detaljer fra JSHint. Står ikke koden her, viser vi JSHints engelske tekst.
+    const NORSKE_MELDINGER = {
+      W033: 'Mangler semikolon',
+      W117: '«{a}» er ikke definert. Skrivefeil, eller mangler let/const?',
+      W004: '«{a}» er allerede definert',
+      E011: '«{a}» er allerede deklarert',
+      W003: '«{a}» brukes før den er definert',
+      W030: 'Forventet en tilordning eller et funksjonskall, men fant et uttrykk',
+      W032: 'Unødvendig semikolon',
+      E019: 'Ubalansert «{a}»',
+      E020: 'Forventet «{a}» som lukker «{b}» fra linje {c}, men fant «{d}»',
+      E024: 'Uventet «{a}»',
+      E030: 'Forventet en verdi, men fant «{a}»',
+      W116: 'Forventet «{a}», men fant «{b}»',
+      E041: 'Kan ikke sjekke resten av koden',
+      W009: 'Bruk [] i stedet for new Array()',
+      W010: 'Bruk {} i stedet for new Object()'
+    };
+
+    // Lager meldingsteksten for et funn fra JSHint
+    function meldingFraJshint(feil) {
+      const mal = NORSKE_MELDINGER[feil.code];
+      if (!mal) return feil.reason;
+      return mal.replace('{a}', feil.a).replace('{b}', feil.b).replace('{c}', feil.c).replace('{d}', feil.d);
+    }
+
+    // Finner navn som lages på toppnivå i en kodebit (let, const, var,
+    // function, class). Brukes så en fil vet om funksjoner fra en annen fil.
+    function finnDeklarerteNavn(kode) {
+      const navn = [];
+      const monster = /^[ \t]*(?:export\s+)?(?:async\s+)?(?:function\*?|class|let|const|var)\s+([A-Za-z_$][\w$]*)/gm;
+      let treff;
+      while ((treff = monster.exec(kode)) !== null) navn.push(treff[1]);
+      return navn;
+    }
+
+    // Finner alle <script>-områder med JavaScript i en HTML-tekst.
+    // Gir { kode, start (tegnet der koden starter), erModul } for hvert.
+    function finnSkriptBlokker(html) {
+      const blokker = [];
+      const monster = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+      let treff;
+      while ((treff = monster.exec(html)) !== null) {
+        const attributter = treff[1];
+        if (hentAttributt(attributter, 'src') !== null) continue; // innholdet hentes fra fil
+        const type = (hentAttributt(attributter, 'type') || '').toLowerCase();
+        const erJavaScript = type === '' || type === 'module' || type.includes('javascript');
+        if (!erJavaScript) continue; // for eksempel type="application/json"
+        blokker.push({
+          kode: treff[2],
+          start: treff.index + treff[0].indexOf('>') + 1,
+          erModul: type === 'module'
+        });
+      }
+      return blokker;
+    }
+
+    // Samler alle navn på toppnivå i hele prosjektet
+    function finnGlobaleNavnIProsjekt(p) {
+      let navn = [];
+      p.filer.forEach((fil) => {
+        const type = endelse(fil.navn);
+        if (type === 'js' || type === 'mjs') {
+          navn = navn.concat(finnDeklarerteNavn(fil.innhold));
+        } else if (type === 'html' || type === 'htm') {
+          finnSkriptBlokker(fil.innhold).forEach((blokk) => {
+            navn = navn.concat(finnDeklarerteNavn(blokk.kode));
+          });
+        }
+      });
+      return navn;
+    }
+
+    // Sjekker en bit JavaScript med JSHint.
+    // startLinje = linjen koden starter på i filen (1 for .js-filer).
+    function sjekkJavaScript(kode, startLinje, filnavn, globaleNavn, erModul) {
+      if (typeof JSHINT === 'undefined') return [];
+
+      // Navn fra andre filer er kjente, men ikke de denne koden lager selv
+      // (ellers klager JSHint på at de lages på nytt).
+      const egne = finnDeklarerteNavn(kode);
+      const kjente = {};
+      NETTLESERNAVN.forEach((navn) => {
+        if (!egne.includes(navn)) kjente[navn] = false; // false = kan leses, ikke byttes ut
+      });
+      globaleNavn.forEach((navn) => {
+        if (!egne.includes(navn)) kjente[navn] = true;
+      });
+
+      const valg = Object.assign({}, jshintValg, { module: erModul || endelse(filnavn) === 'mjs' });
+      JSHINT(kode, valg, kjente);
+
+      const funn = [];
+      JSHINT.errors.forEach((feil) => {
+        if (!feil) return; // JSHint legger noen ganger inn null
+        const erFeil = feil.code.charAt(0) === 'E' || feil.code === 'W117';
+        funn.push({
+          fil: filnavn,
+          linje: startLinje + feil.line - 1,
+          kolonne: feil.character,
+          type: erFeil ? 'feil' : 'advarsel',
+          melding: meldingFraJshint(feil),
+          kilde: 'JS'
+        });
+      });
+      return funn;
+    }
+
+    // Sjekker en JSON-fil. JSON.parse sier om den er gyldig,
+    // finnJsonFeilsted (under) finner linjen og lager en norsk melding.
+    function sjekkJson(tekst, filnavn) {
+      if (tekst.trim() === '') return [];
+      try {
+        JSON.parse(tekst);
+        return [];
+      } catch (feil) {
+        const sted = finnJsonFeilsted(tekst) || { linje: 1, kolonne: 1, melding: feil.message };
+        return [{
+          fil: filnavn,
+          linje: sted.linje,
+          kolonne: sted.kolonne,
+          type: 'feil',
+          melding: 'Ugyldig JSON: ' + sted.melding,
+          kilde: 'JSON'
+        }];
+      }
+    }
+
+    // Leser JSON tegn for tegn og stopper ved første feil.
+    // Gir { linje, kolonne, melding }, eller null hvis den ikke finner feil.
+    function finnJsonFeilsted(tekst) {
+      let i = 0; // hvilket tegn vi står på
+
+      function stopp(melding) {
+        throw { indeks: i, melding: melding };
+      }
+      function hoppOverMellomrom() {
+        while (i < tekst.length && ' \t\n\r'.includes(tekst[i])) i++;
+      }
+      function verdi() {
+        hoppOverMellomrom();
+        const tegn = tekst[i];
+        if (tegn === '{') return objekt();
+        if (tegn === '[') return liste();
+        if (tegn === '"') return streng();
+        if (tegn === '-' || (tegn >= '0' && tegn <= '9')) return tall();
+        for (const ord of ['true', 'false', 'null']) {
+          if (tekst.startsWith(ord, i)) { i += ord.length; return; }
+        }
+        if (tegn === undefined) stopp('filen slutter før verdien er ferdig');
+        if (tegn === "'") stopp('bruk doble anførselstegn (") i JSON, ikke enkle');
+        stopp('uventet tegn «' + tegn + '»');
+      }
+      function objekt() {
+        i++; // hopp over {
+        hoppOverMellomrom();
+        if (tekst[i] === '}') { i++; return; }
+        while (true) {
+          hoppOverMellomrom();
+          if (tekst[i] === '}') stopp('komma for mye foran }');
+          if (tekst[i] !== '"') stopp('forventet et navn i doble anførselstegn');
+          streng();
+          hoppOverMellomrom();
+          if (tekst[i] !== ':') stopp('forventet kolon (:) etter navnet');
+          i++;
+          verdi();
+          hoppOverMellomrom();
+          if (tekst[i] === ',') { i++; continue; }
+          if (tekst[i] === '}') { i++; return; }
+          stopp('forventet komma (,) eller }');
+        }
+      }
+      function liste() {
+        i++; // hopp over [
+        hoppOverMellomrom();
+        if (tekst[i] === ']') { i++; return; }
+        while (true) {
+          hoppOverMellomrom();
+          if (tekst[i] === ']') stopp('komma for mye foran ]');
+          verdi();
+          hoppOverMellomrom();
+          if (tekst[i] === ',') { i++; continue; }
+          if (tekst[i] === ']') { i++; return; }
+          stopp('forventet komma (,) eller ]');
+        }
+      }
+      function streng() {
+        i++; // hopp over "
+        while (i < tekst.length) {
+          const tegn = tekst[i];
+          if (tegn === '"') { i++; return; }
+          if (tegn === '\\') { i += 2; continue; }
+          if (tegn === '\n') stopp('teksten mangler " på slutten av linjen');
+          i++;
+        }
+        stopp('teksten blir aldri avsluttet med "');
+      }
+      function tall() {
+        const monster = /-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y;
+        monster.lastIndex = i;
+        const treff = monster.exec(tekst);
+        if (!treff) stopp('ugyldig tall');
+        i += treff[0].length;
+      }
+
+      try {
+        verdi();
+        hoppOverMellomrom();
+        if (i < tekst.length) stopp('ekstra tekst etter slutten');
+        return null;
+      } catch (funnet) {
+        if (funnet.indeks === undefined) throw funnet;
+        const indeks = Math.min(funnet.indeks, tekst.length);
+        return { linje: linjeVed(tekst, indeks), kolonne: kolonneVed(tekst, indeks), melding: funnet.melding };
+      }
+    }
+
+    // Sjekker én fil ut fra filendelsen
+    function sjekkKode(fil, globaleNavn) {
+      const tekst = fil.innhold;
+      const type = endelse(fil.navn);
+      let funn = [];
+
+      if (type === 'js' || type === 'mjs') {
+        funn = sjekkJavaScript(tekst, 1, fil.navn, globaleNavn, false);
+      } else if (type === 'html' || type === 'htm') {
+        finnSkriptBlokker(tekst).forEach((blokk) => {
+          const startLinje = linjeVed(tekst, blokk.start);
+          funn = funn.concat(sjekkJavaScript(blokk.kode, startLinje, fil.navn, globaleNavn, blokk.erModul));
+        });
+        funn = funn.concat(sjekkHtml(tekst, fil.navn));
+      } else if (type === 'json' || type === 'webmanifest') {
+        funn = sjekkJson(tekst, fil.navn);
+      }
+      return funn;
+    }
+
+    // Sjekker alle filene i prosjektet og tegner resultatet
+    function sjekkProsjekt() {
+      if (!prosjekt) return;
+      const globaleNavn = finnGlobaleNavnIProsjekt(prosjekt);
+      let funn = [];
+      prosjekt.filer.forEach((fil) => {
+        funn = funn.concat(sjekkKode(fil, globaleNavn));
+      });
+      sisteFunn = funn;
+      tegnEditor();
+      tegnProblemer();
+      tegnFaner();
+    }
+
+    // Venter litt etter siste tastetrykk før vi sjekker
+    function planleggSjekk() {
+      clearTimeout(sjekkTidtaker);
+      sjekkTidtaker = setTimeout(sjekkProsjekt, 400);
+    }
+
+
+    // =====================================================================
+    // BOLK 5b: HTML-SJEKK
+    // Finner tagger som åpnes, men aldri lukkes. Vi bruker en «stabel»:
+    // <div> legger en tallerken på toppen, </div> tar den av igjen.
+    // Ligger det tallerkener igjen til slutt, ble de aldri lukket.
+    // =====================================================================
+
+    // Tagger som aldri lukkes, som <img> og <br>
+    const tommeElementer = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+      'link', 'meta', 'source', 'track', 'wbr'];
+
+    // Tagger der det er lov å la være å lukke, som <p> og <li>
+    const valgfriSlutt = ['html', 'head', 'body', 'p', 'li', 'dt', 'dd', 'tr', 'td', 'th',
+      'thead', 'tbody', 'tfoot', 'option', 'optgroup', 'colgroup', 'caption', 'rt', 'rp'];
+
+    // Bytter ut alle tegn unntatt linjeskift med mellomrom.
+    // Da blir koden «usynlig» for sjekken, men linjenumrene stemmer.
+    function blankUt(tekst) {
+      return tekst.replace(/[^\n]/g, ' ');
+    }
+
+    function sjekkHtml(html, filnavn) {
+      const funn = [];
+
+      // 1. Et <script> uten slutt-tagg ødelegger resten av siden
+      const skriptMonster = /<script\b[^>]*>/gi;
+      let treff;
+      while ((treff = skriptMonster.exec(html)) !== null) {
+        const resten = html.slice(treff.index + treff[0].length);
+        if (!/<\/script\s*>/i.test(resten)) {
+          funn.push({
+            fil: filnavn, linje: linjeVed(html, treff.index), kolonne: 1, type: 'feil',
+            melding: '<script> blir aldri lukket med <\/script>', kilde: 'HTML'
+          });
+          html = html.slice(0, treff.index); // sjekk bare det som står foran
+          break;
+        }
+      }
+
+      // 2. Gjem kommentarer og innholdet i <script> og <style>,
+      //    ellers ville JavaScript og CSS blitt lest som tagger.
+      let tekst = html.replace(/<!--[\s\S]*?-->/g, blankUt);
+      tekst = tekst.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi, (alt, start, innhold, slutt) => start + blankUt(innhold) + slutt);
+      tekst = tekst.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi, (alt, start, innhold, slutt) => start + blankUt(innhold) + slutt);
+
+      // 3. Gå gjennom alle tagger og hold orden på dem med stabelen
+      const stabel = []; // hver tallerken: { navn, linje }
+      const taggMonster = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g;
+      while ((treff = taggMonster.exec(tekst)) !== null) {
+        const erSlutt = treff[1] === '/';
+        const navn = treff[2].toLowerCase();
+        const lukkerSegSelv = treff[3] === '/'; // for eksempel <path ... /> i SVG
+        const linje = linjeVed(tekst, treff.index);
+
+        if (tommeElementer.includes(navn)) continue;
+
+        if (!erSlutt) {
+          if (!lukkerSegSelv) stabel.push({ navn: navn, linje: linje });
+          continue;
+        }
+
+        // En slutt-tagg. Finnes den samme taggen i stabelen?
+        let plass = -1;
+        for (let i = stabel.length - 1; i >= 0; i--) {
+          if (stabel[i].navn === navn) { plass = i; break; }
+        }
+
+        if (plass === -1) {
+          if (!valgfriSlutt.includes(navn)) {
+            funn.push({
+              fil: filnavn, linje: linje, kolonne: 1, type: 'advarsel',
+              melding: '</' + navn + '> lukker noe som ikke er åpnet', kilde: 'HTML'
+            });
+          }
+          continue;
+        }
+
+        // Alt som ligger over den i stabelen, ble aldri lukket
+        while (stabel.length > plass + 1) {
+          const glemt = stabel.pop();
+          if (!valgfriSlutt.includes(glemt.navn)) {
+            funn.push({
+              fil: filnavn, linje: glemt.linje, kolonne: 1, type: 'advarsel',
+              melding: '<' + glemt.navn + '> blir aldri lukket', kilde: 'HTML'
+            });
+          }
+        }
+        stabel.pop(); // ta av selve taggen
+      }
+
+      // 4. Det som ligger igjen i stabelen, ble aldri lukket
+      stabel.forEach((glemt) => {
+        if (!valgfriSlutt.includes(glemt.navn)) {
+          funn.push({
+            fil: filnavn, linje: glemt.linje, kolonne: 1, type: 'advarsel',
+            melding: '<' + glemt.navn + '> blir aldri lukket', kilde: 'HTML'
+          });
+        }
+      });
+
+      return funn;
+    }
+
+
+    // =====================================================================
+    // BOLK 6: EDITOREN
+    // Linjenumre, bølgestreker, rulling, markørposisjon, faner og
+    // panelet «Problemer».
+    // =====================================================================
+
+    // Tegner linjenumrene og bakgrunnen med bølgestreker
+    function tegnEditor() {
+      if (!aktivFil) return;
+      const linjer = kodefelt.value.split('\n');
+
+      // Hvilke linjer i denne filen har feil eller advarsel?
+      // Feil vinner over advarsel hvis en linje har begge.
+      const problemPaLinje = {};
+      sisteFunn.forEach((funn) => {
+        if (funn.fil !== aktivFil.navn) return;
+        if (problemPaLinje[funn.linje] !== 'feil') problemPaLinje[funn.linje] = funn.type;
+      });
+
+      const numre = document.createDocumentFragment();
+      const bakgrunn = document.createDocumentFragment();
+
+      linjer.forEach((linje, i) => {
+        const nummer = i + 1;
+        const type = problemPaLinje[nummer] || '';
+
+        numre.appendChild(lag('div', 'linjenr ' + type, String(nummer)));
+
+        // Bakgrunnslinjen: innrykket for seg, resten i en <span> med strek under
+        const rad = lag('div', 'linje ' + type);
+        const innrykk = linje.match(/^\s*/)[0];
+        rad.appendChild(document.createTextNode(innrykk));
+        rad.appendChild(lag('span', 'strek', linje.slice(innrykk.length)));
+        bakgrunn.appendChild(rad);
+      });
+
+      linjenumreInnhold.replaceChildren(numre);
+      bakgrunnInnhold.replaceChildren(bakgrunn);
+      synkroniserRulling();
+    }
+
+    // Linjenumrene og bakgrunnen flyttes like mye som tekstfeltet er rullet
+    function synkroniserRulling() {
+      const opp = kodefelt.scrollTop;
+      const venstre = kodefelt.scrollLeft;
+      linjenumreInnhold.style.transform = 'translateY(' + (-opp) + 'px)';
+      bakgrunnInnhold.style.transform = 'translate(' + (-venstre) + 'px, ' + (-opp) + 'px)';
+    }
+
+    // Hopper til en linje (og kolonne) i en fil. Brukes av konsollen og Problemer.
+    function gaTilLinje(filnavn, linje, kolonne) {
+      if (!prosjekt) return;
+      if (filnavn && (!aktivFil || filnavn !== aktivFil.navn)) {
+        if (!finnFil(prosjekt, filnavn)) return;
+        byttFil(filnavn);
+      }
+      const linjer = kodefelt.value.split('\n');
+      const nummer = Math.max(1, Math.min(linje, linjer.length));
+
+      // Regn ut hvor linjen starter i teksten
+      let indeks = 0;
+      for (let i = 0; i < nummer - 1; i++) indeks += linjer[i].length + 1;
+      const kol = Math.max(0, Math.min((kolonne || 1) - 1, linjer[nummer - 1].length));
+
+      kodefelt.focus();
+      kodefelt.setSelectionRange(indeks + kol, indeks + kol);
+
+      // Rull slik at linjen havner en tredjedel ned i feltet
+      const linjehoyde = 22;
+      kodefelt.scrollTop = Math.max(0, (nummer - 1) * linjehoyde - kodefelt.clientHeight / 3);
+      synkroniserRulling();
+      oppdaterMarkor();
+    }
+
+    // Viser «Linje 3, kolonne 7» i statuslinjen
+    function oppdaterMarkor() {
+      const foran = kodefelt.value.slice(0, kodefelt.selectionStart);
+      const linje = foran.split('\n').length;
+      const kolonne = foran.length - foran.lastIndexOf('\n');
+      markorPos.textContent = 'Linje ' + linje + ', kolonne ' + kolonne;
+    }
+
+    // Tegner fanene for filene i prosjektet, pluss «+ Ny fil»
+    function tegnFaner() {
+      if (!prosjekt) return;
+      faner.textContent = '';
+
+      prosjekt.filer.forEach((fil) => {
+        const erAktiv = aktivFil && fil.navn === aktivFil.navn;
+        const fane = lag('div', 'fane' + (erAktiv ? ' aktiv' : ''));
+
+        const navnKnapp = lag('button', 'fane-navn');
+        navnKnapp.type = 'button';
+
+        // Prikk hvis filen har feil (rød) eller bare advarsler (gul)
+        const filFunn = sisteFunn.filter((funn) => funn.fil === fil.navn);
+        if (filFunn.length > 0) {
+          const harFeil = filFunn.some((funn) => funn.type === 'feil');
+          navnKnapp.appendChild(lag('span', 'prikk ' + (harFeil ? 'feil' : 'advarsel')));
+        }
+        navnKnapp.appendChild(document.createTextNode(fil.navn));
+        navnKnapp.addEventListener('click', () => byttFil(fil.navn));
+        fane.appendChild(navnKnapp);
+
+        // Den aktive fanen får en meny-knapp (gi nytt navn / slett)
+        if (erAktiv) {
+          const menyKnapp = lag('button', 'ikonknapp');
+          menyKnapp.type = 'button';
+          menyKnapp.setAttribute('aria-label', 'Valg for ' + fil.navn);
+          menyKnapp.innerHTML = ikon('meny');
+          menyKnapp.addEventListener('click', () => filmeny(fil));
+          fane.appendChild(menyKnapp);
+        }
+        faner.appendChild(fane);
+      });
+
+      const nyKnapp = lag('button', 'ny-fil');
+      nyKnapp.type = 'button';
+      nyKnapp.innerHTML = ikon('pluss') + 'Ny fil';
+      nyKnapp.addEventListener('click', nyFil);
+      faner.appendChild(nyKnapp);
+    }
+
+    // Viser prosjektnavn og filnavn i toppfeltet
+    function oppdaterTittel() {
+      prosjektNavn.textContent = prosjekt ? prosjekt.navn : '';
+      filnavnFelt.textContent = aktivFil ? aktivFil.navn : '';
+    }
+
+    // Bytter hvilken fil som vises i kodefeltet
+    function byttFil(navn) {
+      const fil = finnFil(prosjekt, navn);
+      if (!fil) return;
+      aktivFil = fil;
+      prosjekt.aktivFil = navn;
+      kodefelt.value = fil.innhold;
+      kodefelt.scrollTop = 0;
+      kodefelt.scrollLeft = 0;
+      kodefelt.setSelectionRange(0, 0);
+      oppdaterTittel();
+      tegnFaner();
+      tegnEditor();
+      tegnProblemer();
+      oppdaterMarkor();
+      planleggLagring(); // husk hvilken fil som var åpen
+    }
+
+    // Tegner listen i panelet «Problemer»
+    function tegnProblemer() {
+      problemListe.textContent = '';
+      const antallFeil = sisteFunn.filter((funn) => funn.type === 'feil').length;
+      const antallAdvarsler = sisteFunn.length - antallFeil;
+
+      // Telleren i stripen
+      if (sisteFunn.length === 0) {
+        problemTelling.innerHTML = '<span class="oktekst">Ingen problemer</span>';
+      } else {
+        problemTelling.innerHTML =
+          '<span class="feiltall">' + antallFeil + ' feil</span> · ' +
+          '<span class="advarseltall">' + antallAdvarsler + (antallAdvarsler === 1 ? ' advarsel' : ' advarsler') + '</span>';
+      }
+      if (typeof JSHINT === 'undefined') {
+        problemTelling.textContent = 'jshint.js mangler, JavaScript sjekkes ikke';
+      }
+
+      // Filen du ser på først, så feil før advarsler, så filnavn og linje
+      const sortert = sisteFunn.slice().sort((a, b) => {
+        const aHer = aktivFil && a.fil === aktivFil.navn ? 0 : 1;
+        const bHer = aktivFil && b.fil === aktivFil.navn ? 0 : 1;
+        const aFeil = a.type === 'feil' ? 0 : 1;
+        const bFeil = b.type === 'feil' ? 0 : 1;
+        return aHer - bHer || aFeil - bFeil || a.fil.localeCompare(b.fil) || a.linje - b.linje;
+      });
+
+      sortert.forEach((funn) => {
+        const rad = lag('li');
+        const knapp = lag('button', 'problem ' + funn.type);
+        knapp.type = 'button';
+        knapp.innerHTML = ikon(funn.type === 'feil' ? 'feil' : 'advarsel');
+        knapp.appendChild(lag('span', 'sted', funn.fil + ':' + funn.linje));
+        knapp.appendChild(lag('span', 'melding', funn.melding));
+        knapp.addEventListener('click', () => gaTilLinje(funn.fil, funn.linje, funn.kolonne));
+        rad.appendChild(knapp);
+        problemListe.appendChild(rad);
+      });
+    }
+
+    // Når du skriver: oppdater filen, lagre litt etterpå, sjekk litt etterpå
+    kodefelt.addEventListener('input', () => {
+      if (!aktivFil) return;
+      aktivFil.innhold = kodefelt.value;
+      prosjekt.endret = Date.now();
+      planleggLagring();
+      tegnEditor();      // linjenumre med en gang
+      planleggSjekk();   // feilsjekk litt etterpå
+      oppdaterMarkor();
+    });
+
+    kodefelt.addEventListener('scroll', synkroniserRulling);
+    kodefelt.addEventListener('click', oppdaterMarkor);
+    kodefelt.addEventListener('keyup', oppdaterMarkor);
+    document.addEventListener('selectionchange', () => {
+      if (document.activeElement === kodefelt) oppdaterMarkor();
+    });
+
+    // Ny fil: spør om navn og lag filen
+    async function nyFil() {
+      const navn = await sporOmTekst('Ny fil', 'Skriv filnavnet med endelse, for eksempel style.css eller app.js.', '', 'Lag fil');
+      if (navn === null) return;
+      const feil = sjekkFilnavn(navn, null);
+      if (feil) { await visInfo('Kan ikke lage filen', feil); return; }
+
+      prosjekt.filer.push({ navn: navn, innhold: startinnholdFor(navn) });
+      prosjekt.endret = Date.now();
+      byttFil(navn);
+      sjekkProsjekt();
+    }
+
+    // Sjekker at et filnavn er lov. Gir en feilmelding, eller null hvis alt er greit.
+    function sjekkFilnavn(navn, gammeltNavn) {
+      if (navn === '') return 'Filnavnet kan ikke være tomt.';
+      if (/[\\:*?"<>|]/.test(navn) || navn.startsWith('/')) return 'Filnavnet inneholder tegn som ikke er lov.';
+      if (navn !== gammeltNavn && finnFil(prosjekt, navn)) return 'Det finnes allerede en fil som heter «' + navn + '».';
+      return null;
+    }
+
+    // Litt startinnhold i nye filer
+    function startinnholdFor(navn) {
+      if (/\.html?$/i.test(navn)) {
+        return '<!doctype html>\n<html lang="nb">\n<head>\n  <meta charset="utf-8">\n  <title>Ny side</title>\n</head>\n<body>\n\n</body>\n</html>\n';
+      }
+      return '';
+    }
+
+    // Menyen på den aktive fanen: gi nytt navn eller slett filen
+    async function filmeny(fil) {
+      const valg = await visDialog({
+        tittel: fil.navn,
+        tekst: 'Hva vil du gjøre med filen?',
+        knapper: [
+          { tekst: 'Avbryt', verdi: null },
+          { tekst: 'Slett fil', verdi: 'slett', stil: 'fare' },
+          { tekst: 'Gi nytt navn', verdi: 'navn', stil: 'aksent' }
+        ]
+      });
+
+      if (valg.knapp === 'navn') {
+        const nyttNavn = await sporOmTekst('Gi nytt navn', 'Nytt navn på filen:', fil.navn, 'Lagre');
+        if (nyttNavn === null || nyttNavn === fil.navn) return;
+        const feil = sjekkFilnavn(nyttNavn, fil.navn);
+        if (feil) { await visInfo('Kan ikke gi nytt navn', feil); return; }
+        fil.navn = nyttNavn;
+        prosjekt.endret = Date.now();
+        byttFil(nyttNavn);
+        sjekkProsjekt();
+      }
+
+      if (valg.knapp === 'slett') {
+        if (prosjekt.filer.length === 1) {
+          await visInfo('Kan ikke slette', 'Et prosjekt må ha minst én fil.');
+          return;
+        }
+        const sikker = await bekreft('Slette ' + fil.navn + '?', 'Filen slettes fra prosjektet. Dette kan ikke angres.', 'Slett', true);
+        if (!sikker) return;
+        prosjekt.filer = prosjekt.filer.filter((f) => f !== fil);
+        prosjekt.endret = Date.now();
+        byttFil(prosjekt.filer[0].navn);
+        sjekkProsjekt();
+      }
+    }
+
+
+    // =====================================================================
+    // BOLK 7: TASTATUR
+    // Tab setter inn to mellomrom. Enter beholder innrykket fra linjen over.
+    // Cmd+Enter (eller Ctrl+Enter) kjører koden.
+    // =====================================================================
+
+    // Setter inn tekst der markøren står. execCommand gjør at «angre» virker.
+    function settInnTekst(tekst) {
+      const virket = document.execCommand && document.execCommand('insertText', false, tekst);
+      if (!virket) {
+        kodefelt.setRangeText(tekst, kodefelt.selectionStart, kodefelt.selectionEnd, 'end');
+        kodefelt.dispatchEvent(new Event('input'));
+      }
+    }
+
+    kodefelt.addEventListener('keydown', (hendelse) => {
+      if (hendelse.isComposing) return; // tastaturet holder på med et ord
+
+      const kommando = hendelse.metaKey || hendelse.ctrlKey;
+
+      // Tab = to mellomrom
+      if (hendelse.key === 'Tab' && !hendelse.shiftKey && !kommando) {
+        hendelse.preventDefault();
+        settInnTekst('  ');
+        return;
+      }
+
+      // Cmd/Ctrl + Enter = Kjør
+      if (hendelse.key === 'Enter' && kommando) {
+        hendelse.preventDefault();
+        kjor();
+        return;
+      }
+
+      // Cmd/Ctrl + S = lagre nå (og hindre Safari i å lagre nettsiden)
+      if (hendelse.key === 's' && kommando) {
+        hendelse.preventDefault();
+        lagreNaa();
+        return;
+      }
+
+      // Enter = ny linje med samme innrykk som linjen over.
+      // Etter { [ ( får du to mellomrom ekstra.
+      if (hendelse.key === 'Enter' && !hendelse.shiftKey) {
+        const foran = kodefelt.value.slice(0, kodefelt.selectionStart);
+        const linjen = foran.slice(foran.lastIndexOf('\n') + 1);
+        let innrykk = linjen.match(/^[ \t]*/)[0];
+        if (/[{[(]\s*$/.test(linjen)) innrykk += '  ';
+        hendelse.preventDefault();
+        settInnTekst('\n' + innrykk);
+      }
+    });
+
+
+    // =====================================================================
+    // BOLK 8: KJØR
+    // 1. Smarte anførselstegn rettes i alle kodefiler.
+    // 2. index.html (eller HTML-filen du ser på) slås sammen med filene den
+    //    peker på: <link href="style.css"> og <script src="app.js">.
+    // 3. Spionen legges inn først, og alt sendes til forhåndsvisningen.
+    // =====================================================================
+
+    const SPION = '(spion)'; // «filnavnet» til linjene spionen står på
+
+    // Retter “ ” „ « » til " og ‘ ’ til ' i alle kodefiler.
+    // Gir en liste som [{ fil: 'index.html', antall: 2 }].
+    function rettSmarteAnforselstegn(p) {
+      const rettet = [];
+      p.filer.forEach((fil) => {
+        if (!['html', 'htm', 'js', 'mjs', 'css', 'json', 'webmanifest'].includes(endelse(fil.navn))) return;
+        const antall = (fil.innhold.match(/[“”„«»‘’]/g) || []).length;
+        if (antall === 0) return;
+        fil.innhold = fil.innhold.replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'");
+        rettet.push({ fil: fil.navn, antall: antall });
+      });
+      return rettet;
+    }
+
+    // Henter verdien til en attributt, for eksempel src i ' src="app.js" defer'.
+    // Gir null hvis attributten ikke finnes.
+    function hentAttributt(attributter, navn) {
+      const monster = new RegExp('(?:^|\\s)' + navn + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i');
+      const treff = monster.exec(attributter);
+      if (!treff) return null;
+      return treff[1] !== undefined ? treff[1] : (treff[2] !== undefined ? treff[2] : treff[3]);
+    }
+
+    // Er en attributt uten verdi med, for eksempel «defer»?
+    function harAttributt(attributter, navn) {
+      return new RegExp('(?:^|\\s)' + navn + '(?=[\\s=>]|$)', 'i').test(attributter);
+    }
+
+    // Fjerner attributter, for eksempel src og defer
+    function fjernAttributter(attributter, navneliste) {
+      let resultat = attributter;
+      navneliste.forEach((navn) => {
+        const monster = new RegExp('(?:^|\\s)' + navn + '(\\s*=\\s*("[^"]*"|\'[^\']*\'|[^\\s>]+))?(?=[\\s>]|$)', 'gi');
+        resultat = resultat.replace(monster, '');
+      });
+      return resultat;
+    }
+
+    // Er stien en fil i prosjektet, og ikke en nettadresse?
+    function erLokalSti(sti) {
+      return !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(sti);
+    }
+
+    // Rydder i en filsti: «./style.css?v=2» blir «style.css»
+    function rensSti(sti) {
+      let renset = sti.split('#')[0].split('?')[0];
+      try { renset = decodeURIComponent(renset); } catch (feil) { /* behold som den er */ }
+      return renset.replace(/^\.?\//, '');
+    }
+
+    // Legger til tekst i resultatet og husker hvor hver linje kom fra.
+    // «bygger» = { tekst, linjeNr, kart }. Første bit fortsetter linjen
+    // vi står på, resten blir nye linjer: linje, linje + 1, linje + 2 …
+    function leggTil(bygger, tekst, fil, linje) {
+      const biter = tekst.split('\n');
+      biter.forEach((bit, i) => {
+        if (i > 0) {
+          nyLinje(bygger, fil, linje + i);
+        } else if (bygger.kart[bygger.linjeNr] === undefined) {
+          bygger.kart[bygger.linjeNr] = { fil: fil, linje: linje };
+        }
+        bygger.tekst += bit;
+      });
+    }
+
+    // Starter en ny linje i resultatet, som kommer fra «fil» linje «linje»
+    function nyLinje(bygger, fil, linje) {
+      bygger.tekst += '\n';
+      bygger.linjeNr++;
+      bygger.kart[bygger.linjeNr] = { fil: fil, linje: linje };
+    }
+
+    // Slår sammen en HTML-fil med CSS- og JS-filene den peker på.
+    // Gir { html, kart, mangler }:
+    //   html    = hele siden, klar for forhåndsvisningen
+    //   kart    = for hver linje i html: { fil, linje } den kom fra
+    //   mangler = filer siden peker på, men som ikke finnes i prosjektet
+    function slaSammen(p, startfilNavn) {
+      const html = finnFil(p, startfilNavn).innhold;
+      const bygger = { tekst: '', linjeNr: 0, kart: [] };
+      const mangler = [];
+      const utsatte = []; // script med «defer», som skal legges nederst i <body>
+
+      // Spionen skal inn rett etter <head>. Finnes ikke den, etter <html>
+      // eller <!doctype>. Helt først kunne gjort at siden ble vist feil.
+      const plassTreff = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html);
+      const spionIndeks = plassTreff ? plassTreff.index + plassTreff[0].length : 0;
+      let spionLagtInn = false;
+
+      // Alle prosjektfilene sendes med, så fetch('data.json') virker.
+      // < skrives som \u003c, så ingen tekst kan avslutte <script> for tidlig.
+      const filer = {};
+      p.filer.forEach((fil) => { filer[fil.navn] = fil.innhold; });
+      const spionTekst = '(' + spion.toString() + ')(' + JSON.stringify(filer).replace(/</g, '\\u003c') + ');';
+
+      // Kopierer en bit av HTML-filen uendret (og legger inn spionen underveis)
+      function kopier(fra, til) {
+        if (!spionLagtInn && spionIndeks >= fra && spionIndeks <= til) {
+          leggTil(bygger, html.slice(fra, spionIndeks), startfilNavn, linjeVed(html, fra));
+          nyLinje(bygger, SPION, 1);
+          leggTil(bygger, '<script>' + spionTekst + '<\/script>', SPION, 1);
+          nyLinje(bygger, startfilNavn, linjeVed(html, spionIndeks));
+          spionLagtInn = true;
+          fra = spionIndeks;
+        }
+        leggTil(bygger, html.slice(fra, til), startfilNavn, linjeVed(html, fra));
+      }
+
+      // Legger inn en fil mellom en start-tagg og en slutt-tagg, for eksempel <style> og </style>
+      function settInnFil(startTagg, filnavn, innhold, sluttTagg, taggLinje) {
+        leggTil(bygger, startTagg, startfilNavn, taggLinje);
+        nyLinje(bygger, filnavn, 1);
+        leggTil(bygger, innhold, filnavn, 1);
+        nyLinje(bygger, startfilNavn, taggLinje);
+        leggTil(bygger, sluttTagg, startfilNavn, taggLinje);
+      }
+
+      // Gå gjennom alle script-tagger og <link ...> i filen
+      const monster = /<script\b([^>]*)>[\s\S]*?<\/script\s*>|<link\b([^>]*)>/gi;
+      let pos = 0; // så langt har vi kopiert
+      let treff;
+      while ((treff = monster.exec(html)) !== null) {
+        const taggLinje = linjeVed(html, treff.index);
+        const erSkript = treff[0].toLowerCase().startsWith('<script');
+
+        if (erSkript) {
+          const attributter = treff[1];
+          const src = hentAttributt(attributter, 'src');
+          if (src === null || !erLokalSti(src)) continue; // vanlig script: kopieres som det er
+
+          kopier(pos, treff.index);
+          pos = treff.index + treff[0].length;
+
+          const fil = finnFil(p, rensSti(src));
+          if (!fil) {
+            mangler.push({ fil: startfilNavn, linje: taggLinje, sti: src });
+            continue;
+          }
+          // En slutt-tagg for script inne i filen må skrives «<\/script», ellers slutter scriptet der
+          const skript = {
+            navn: fil.navn,
+            innhold: fil.innhold.replace(/<\/script/gi, '<\\/script'),
+            attributter: fjernAttributter(attributter, ['src', 'defer', 'async']),
+            taggLinje: taggLinje
+          };
+          const erModul = (hentAttributt(attributter, 'type') || '').toLowerCase() === 'module';
+          if (harAttributt(attributter, 'defer') && !erModul) {
+            utsatte.push(skript); // kjøres når siden er ferdig, slik defer gjør
+          } else {
+            settInnFil('<script' + skript.attributter + ' data-fil="' + skript.navn + '">', skript.navn, skript.innhold, '<\/script>', taggLinje);
+          }
+        } else {
+          const attributter = treff[2];
+          const rel = (hentAttributt(attributter, 'rel') || '').toLowerCase();
+          const href = hentAttributt(attributter, 'href');
+          if (!rel.includes('stylesheet') || href === null || !erLokalSti(href)) continue;
+
+          kopier(pos, treff.index);
+          pos = treff.index + treff[0].length;
+
+          const fil = finnFil(p, rensSti(href));
+          if (!fil) {
+            mangler.push({ fil: startfilNavn, linje: taggLinje, sti: href });
+            continue;
+          }
+          const css = fil.innhold.replace(/<\/style/gi, '<\\/style');
+          settInnFil('<style data-fil="' + fil.navn + '">', fil.navn, css, '</style>', taggLinje);
+        }
+      }
+
+      // Resten av filen. Script med defer legges rett før </body>.
+      const resten = html.slice(pos);
+      const bodySlutt = resten.search(/<\/body\s*>/i);
+      if (utsatte.length > 0) {
+        const delepunkt = bodySlutt === -1 ? html.length : pos + bodySlutt;
+        kopier(pos, delepunkt);
+        utsatte.forEach((skript) => {
+          settInnFil('<script' + skript.attributter + ' data-fil="' + skript.navn + '">', skript.navn, skript.innhold, '<\/script>', skript.taggLinje);
+        });
+        kopier(delepunkt, html.length);
+      } else {
+        kopier(pos, html.length);
+      }
+
+      return { html: bygger.tekst, kart: bygger.kart, mangler: mangler };
+    }
+
+    // Hvilken HTML-fil skal kjøres? Den du ser på, ellers index.html,
+    // ellers den første HTML-filen i prosjektet.
+    function velgStartfil(p, onsket) {
+      if (onsket && finnFil(p, onsket)) return onsket;
+      if (aktivFil && /\.html?$/i.test(aktivFil.navn)) return aktivFil.navn;
+      if (finnFil(p, 'index.html')) return 'index.html';
+      const forsteHtml = p.filer.find((fil) => /\.html?$/i.test(fil.navn));
+      return forsteHtml ? forsteHtml.navn : null;
+    }
+
+    // Kjør-knappen
+    function kjor(onsketFil) {
+      if (!prosjekt) return;
+      tomKonsoll();
+
+      // 1. Rett smarte anførselstegn
+      const rettet = rettSmarteAnforselstegn(prosjekt);
+      if (rettet.length > 0) {
+        const totalt = rettet.reduce((sum, r) => sum + r.antall, 0);
+        const detaljer = rettet.map((r) => r.fil + ': ' + r.antall).join(', ');
+        skrivTilKonsoll('warn', totalt + ' smarte anførselstegn ble rettet automatisk (' + detaljer + ')');
+
+        // Oppdater kodefeltet hvis filen du ser på ble endret. Hvert tegn
+        // byttes med ett tegn, så markøren kan stå på samme plass.
+        if (kodefelt.value !== aktivFil.innhold) {
+          const markor = kodefelt.selectionStart;
+          kodefelt.value = aktivFil.innhold;
+          kodefelt.setSelectionRange(markor, markor);
+        }
+        prosjekt.endret = Date.now();
+        sjekkProsjekt();
+      }
+      lagreNaa();
+
+      // 2. Finn filen som skal kjøres og slå sammen
+      const startfil = velgStartfil(prosjekt, onsketFil);
+      if (!startfil) {
+        skrivTilKonsoll('error', 'Fant ingen HTML-fil å kjøre. Lag en fil som heter index.html.');
+        return;
+      }
+      const resultat = slaSammen(prosjekt, startfil);
+      resultat.mangler.forEach((m) => {
+        skrivTilKonsoll('error', 'Fant ikke filen «' + m.sti + '» i prosjektet', { fil: m.fil, linje: m.linje });
+      });
+
+      // 3. Send til forhåndsvisningen
+      sisteKart = resultat.kart;
+      kjortFil.textContent = startfil;
+      const tid = new Date().toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      skrivTilKonsoll('system', 'Kjørte ' + startfil + ' kl. ' + tid);
+      visning.srcdoc = resultat.html;
+    }
+
+
+    // =====================================================================
+    // BOLK 9: LAGRE I ICLOUD
+    // Hele prosjektet legges på utklippstavlen som en liste:
+    //   [{ "mappe": "...", "filnavn": "...", "innhold": "..." }, ...]
+    // Så åpnes snarveien «Lagre kode», som lagrer filene i
+    // iCloud Drive/Webapper/<mappe>/. Se README.md for oppskriften.
+    // =====================================================================
+
+    // Gjør prosjektnavnet om til et trygt mappenavn (ingen / : osv.)
+    function trygtMappenavn(navn) {
+      return navn.replace(/[\/\\:*?"<>|]/g, '-').trim() || 'Prosjekt';
+    }
+
+    async function lagreIICloud() {
+      if (!prosjekt) return;
+      const mappe = trygtMappenavn(prosjekt.navn);
+      const liste = prosjekt.filer.map((fil) => ({ mappe: mappe, filnavn: fil.navn, innhold: fil.innhold }));
+
+      // Kopieringen må skje rett etter trykket, før noe annet venter
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(liste));
+      } catch (feil) {
+        skrivTilKonsoll('error', 'Klarte ikke å kopiere til utklippstavlen: ' + feil.message);
+        return;
+      }
+
+      lagreNaa();
+      skrivTilKonsoll('info', 'Kopierte ' + liste.length + ' filer. Åpner snarveien «Lagre kode» …');
+      location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent('Lagre kode') + '&input=clipboard';
+    }
+
+
+    // =====================================================================
+    // BOLK 10: ÅPNE FILER
+    // Åpne-knappen trykker på en skjult <input type="file" multiple>.
+    // iPaden viser da Filer-appen, og du kan velge én eller flere filer.
+    // =====================================================================
+
+    // Filtyper vi kan vise som tekst
+    const TEKSTENDELSER = ['html', 'htm', 'css', 'js', 'mjs', 'json', 'webmanifest',
+      'txt', 'md', 'svg', 'xml', 'csv'];
+
+    function erTekstfil(fil) {
+      return TEKSTENDELSER.includes(endelse(fil.name)) || fil.type.startsWith('text/');
+    }
+
+    filvelger.addEventListener('change', async () => {
+      const valgte = Array.from(filvelger.files);
+      filvelger.value = ''; // så du kan velge den samme filen igjen senere
+      if (!prosjekt || valgte.length === 0) return;
+
+      const tekstfiler = valgte.filter(erTekstfil);
+      valgte.filter((fil) => !erTekstfil(fil)).forEach((fil) => {
+        skrivTilKonsoll('warn', 'Hoppet over «' + fil.name + '». Editoren kan bare åpne tekstfiler.');
+      });
+
+      // Spør én gang om filer som finnes fra før, skal erstattes
+      const finnes = tekstfiler.filter((fil) => finnFil(prosjekt, fil.name));
+      let erstatt = true;
+      if (finnes.length > 0) {
+        erstatt = await bekreft('Erstatte filer?',
+          'Disse filene finnes allerede i prosjektet:\n' + finnes.map((f) => f.name).join(', '), 'Erstatt', false);
+      }
+
+      let sisteNavn = null;
+      for (const fil of tekstfiler) {
+        const innhold = await fil.text();
+        const eksisterende = finnFil(prosjekt, fil.name);
+        if (eksisterende) {
+          if (!erstatt) continue;
+          eksisterende.innhold = innhold;
+        } else {
+          prosjekt.filer.push({ navn: fil.name, innhold: innhold });
+        }
+        sisteNavn = fil.name;
+        skrivTilKonsoll('info', 'Åpnet ' + fil.name);
+      }
+
+      if (sisteNavn) {
+        prosjekt.endret = Date.now();
+        byttFil(sisteNavn);
+        sjekkProsjekt();
+        lagreNaa();
+      }
+    });
+
+
+    // =====================================================================
+    // BOLK 11: NETTSTATUS OG SKJERMHØYDE
+    // =====================================================================
+
+    // Viser «Online» eller «Offline» i toppfeltet og statuslinjen
+    function visNettStatus() {
+      const online = navigator.onLine;
+      document.querySelectorAll('.nettstatus').forEach((merke) => {
+        merke.textContent = online ? 'Online' : 'Offline';
+        merke.classList.toggle('offline', !online);
+      });
+    }
+    window.addEventListener('online', visNettStatus);
+    window.addEventListener('offline', visNettStatus);
+
+    // Gjør appen like høy som den synlige delen av skjermen.
+    // Når tastaturet på iPaden kommer opp, blir den synlige delen lavere.
+    function tilpassHoyde() {
+      const hoyde = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--apphoyde', hoyde + 'px');
+      window.scrollTo(0, 0);
+    }
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', tilpassHoyde);
+    window.addEventListener('resize', tilpassHoyde);
+
+
+    // =====================================================================
+    // BOLK 12: PWA (service worker)
+    // sw.js legger appens filer i et lager på iPaden, så appen virker uten nett.
+    // =====================================================================
+
+    function registrerServiceWorker() {
+      if (!('serviceWorker' in navigator)) return;
+
+      // Var det en gammel versjon som styrte siden fra før?
+      const haddeGammel = Boolean(navigator.serviceWorker.controller);
+
+      navigator.serviceWorker.register('sw.js').catch((feil) => {
+        console.warn('Service worker ble ikke registrert:', feil);
+      });
+
+      // Når en ny versjon tar over, sier vi fra
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (haddeGammel) {
+          visBeskjed('En ny versjon av appen er klar.', 'Last inn på nytt', () => location.reload());
+        }
+      });
+    }
+
+
+    // =====================================================================
+    // BOLK 13: PROSJEKTOVERSIKT
+    // Startsiden med prosjektkort, søk, nytt prosjekt og maler.
+    // =====================================================================
+
+    // Lager et nytt prosjektobjekt (lagres ikke av seg selv)
+    function lagNyttProsjekt(navn, filer) {
+      const naa = Date.now();
+      return {
+        id: nyId(),
+        navn: navn,
+        status: 'Idé',
+        filer: filer,
+        aktivFil: filer[0].navn,
+        opprettet: naa,
+        endret: naa
+      };
+    }
+
+    // «for 5 min siden», «i går» og så videre
+    function naarEndret(tid) {
+      const sekunder = Math.round((Date.now() - tid) / 1000);
+      if (sekunder < 60) return 'akkurat nå';
+      const minutter = Math.round(sekunder / 60);
+      if (minutter < 60) return 'for ' + minutter + ' min siden';
+      const timer = Math.round(minutter / 60);
+      if (timer < 24) return 'for ' + timer + (timer === 1 ? ' time' : ' timer') + ' siden';
+      const dager = Math.round(timer / 24);
+      if (dager === 1) return 'i går';
+      if (dager < 7) return 'for ' + dager + ' dager siden';
+      return new Date(tid).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    // En liten tegning av et nettleservindu, i statusfargen
+    function illustrasjon(status) {
+      const farger = { 'Idé': '#7DD3FC', 'Under arbeid': '#FCD34D', 'PWA klar': '#86EFAC' };
+      const farge = farger[status] || '#2DD4BF';
+      return '<svg viewBox="0 0 240 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+        '<rect x="40" y="14" width="160" height="72" rx="8" fill="#16181D" stroke="#262A33"/>' +
+        '<path d="M40 30h160" stroke="#262A33"/>' +
+        '<circle cx="52" cy="22" r="3" fill="#F87171"/><circle cx="62" cy="22" r="3" fill="#FCD34D"/><circle cx="72" cy="22" r="3" fill="#86EFAC"/>' +
+        '<rect x="54" y="42" width="60" height="6" rx="3" fill="' + farge + '"/>' +
+        '<rect x="54" y="56" width="100" height="6" rx="3" fill="#262A33"/>' +
+        '<rect x="54" y="70" width="80" height="6" rx="3" fill="#262A33"/>' +
+        '<path d="M166 50l-8 8 8 8M178 50l8 8-8 8" fill="none" stroke="' + farge + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg>';
+    }
+
+    // Tegner hele oversikten på nytt
+    async function tegnOversikt() {
+      const alle = await hentAlleProsjekter();
+      alle.sort((a, b) => b.endret - a.endret); // sist endret først
+
+      antallProsjekter.textContent = alle.length + (alle.length === 1 ? ' prosjekt' : ' prosjekter');
+
+      const sok = sokefelt.value.trim().toLowerCase();
+      const synlige = alle.filter((p) => p.navn.toLowerCase().includes(sok));
+
+      kortRutenett.textContent = '';
+      synlige.forEach((p) => kortRutenett.appendChild(lagKort(p, alle)));
+
+      if (sok && synlige.length === 0) {
+        kortRutenett.appendChild(lag('p', 'tom-melding', 'Ingen prosjekter heter noe med «' + sokefelt.value + '».'));
+      }
+
+      // Kortet med stiplet kant for nytt prosjekt
+      const nyttKort = lag('button', 'kort nytt');
+      nyttKort.type = 'button';
+      nyttKort.innerHTML = ikon('pluss') + '<span>Nytt prosjekt</span>';
+      nyttKort.addEventListener('click', () => nyttProsjekt(null));
+      kortRutenett.appendChild(nyttKort);
+    }
+
+    // Lager ett prosjektkort
+    function lagKort(p, alle) {
+      const kort = lag('div', 'kort');
+      kort.setAttribute('role', 'button');
+      kort.tabIndex = 0;
+      kort.addEventListener('click', () => { location.hash = '#/prosjekt/' + p.id; });
+
+      const bilde = lag('div', 'kort-bilde');
+      bilde.innerHTML = illustrasjon(p.status);
+      kort.appendChild(bilde);
+
+      kort.appendChild(lag('h3', '', p.navn));
+      const antallFiler = p.filer.length + (p.filer.length === 1 ? ' fil' : ' filer');
+      kort.appendChild(lag('div', 'kort-meta', antallFiler + ' · endret ' + naarEndret(p.endret)));
+
+      const bunn = lag('div', 'kort-bunn');
+
+      // Statusvelgeren. stopPropagation: trykket skal ikke åpne prosjektet.
+      const velger = lag('select', 'statusvelger');
+      velger.setAttribute('aria-label', 'Status');
+      STATUSER.forEach((status) => {
+        const valg = lag('option', '', status.navn);
+        valg.value = status.navn;
+        velger.appendChild(valg);
+      });
+      velger.value = p.status;
+      const settFarge = () => {
+        const status = STATUSER.find((s) => s.navn === velger.value);
+        velger.className = 'statusvelger ' + (status ? status.klasse : '');
+      };
+      settFarge();
+      velger.addEventListener('click', (h) => h.stopPropagation());
+      velger.addEventListener('change', async () => {
+        p.status = velger.value;
+        settFarge();
+        bilde.innerHTML = illustrasjon(p.status);
+        await lagreProsjekt(p);
+      });
+      bunn.appendChild(velger);
+
+      // Små knapper: gi nytt navn, eksporter, slett
+      const knapper = [
+        { ikon: 'blyant', navn: 'Gi nytt navn', handling: () => endreNavn(p, alle) },
+        { ikon: 'eksporter', navn: 'Eksporter som .json', handling: () => eksporterProsjekt(p) },
+        { ikon: 'soppel', navn: 'Slett prosjekt', handling: () => slettMedBekreftelse(p) }
+      ];
+      knapper.forEach((k) => {
+        const knapp = lag('button', 'ikonknapp');
+        knapp.type = 'button';
+        knapp.title = k.navn;
+        knapp.setAttribute('aria-label', k.navn);
+        knapp.innerHTML = ikon(k.ikon);
+        knapp.addEventListener('click', (h) => {
+          h.stopPropagation();
+          k.handling();
+        });
+        bunn.appendChild(knapp);
+      });
+
+      kort.appendChild(bunn);
+      return kort;
+    }
+
+    // Tegner raden «Start fra mal»
+    function tegnMaler() {
+      malRad.textContent = '';
+      MALER.forEach((mal) => {
+        const knapp = lag('button', 'mal');
+        knapp.type = 'button';
+        knapp.innerHTML = '<span class="mal-ikon">' + ikon(mal.ikon) + '</span>';
+        const tekst = lag('span');
+        tekst.appendChild(lag('strong', '', mal.navn));
+        tekst.appendChild(lag('span', 'dempet', mal.filer.map((f) => f.navn).join(', ')));
+        knapp.appendChild(tekst);
+        knapp.addEventListener('click', () => nyttProsjekt(mal));
+        malRad.appendChild(knapp);
+      });
+    }
+
+    // Lager et nytt prosjekt, tomt eller fra en mal, og åpner det
+    async function nyttProsjekt(mal) {
+      const alle = await hentAlleProsjekter();
+      const opptatte = alle.map((p) => p.navn);
+      const forslag = unikNavn(mal ? mal.navn : 'Nytt prosjekt', opptatte);
+
+      const navn = await sporOmTekst('Nytt prosjekt', 'Hva skal prosjektet hete?', forslag, 'Lag prosjekt');
+      if (navn === null || navn === '') return;
+
+      // Kopier filene fra malen, så malen selv ikke endres
+      const filer = mal
+        ? mal.filer.map((f) => ({ navn: f.navn, innhold: f.innhold }))
+        : [{ navn: 'index.html', innhold: MALER[0].filer[0].innhold }];
+
+      const p = lagNyttProsjekt(unikNavn(navn, opptatte), filer);
+      await lagreProsjekt(p);
+      location.hash = '#/prosjekt/' + p.id;
+    }
+
+    async function endreNavn(p, alle) {
+      const navn = await sporOmTekst('Gi nytt navn', 'Nytt navn på prosjektet:', p.navn, 'Lagre');
+      if (navn === null || navn === '' || navn === p.navn) return;
+      const opptatte = alle.filter((a) => a.id !== p.id).map((a) => a.navn);
+      p.navn = unikNavn(navn, opptatte);
+      await lagreProsjekt(p);
+      tegnOversikt();
+    }
+
+    async function slettMedBekreftelse(p) {
+      const sikker = await bekreft('Slette «' + p.navn + '»?',
+        'Prosjektet og alle filene slettes fra appen. Dette kan ikke angres.\nTips: eksporter det først hvis du vil ha en kopi.', 'Slett', true);
+      if (!sikker) return;
+      await slettProsjekt(p.id);
+      tegnOversikt();
+    }
+
+    sokefelt.addEventListener('input', tegnOversikt);
+    document.getElementById('nyttProsjektKnapp').addEventListener('click', () => nyttProsjekt(null));
+    document.getElementById('importerKnapp').addEventListener('click', () => importvelger.click());
+
+
+    // =====================================================================
+    // BOLK 14: MALER
+    // Innholdet i malene. Legg merke til at slutt-taggen for script er
+    // skrevet som "<\/script>". Uten skråstreken (\) ville nettleseren
+    // trodd at VÅRT script sluttet der, og hele appen ville stoppet.
+    // =====================================================================
+
+    const MALER = [
+      {
+        navn: 'Tom side',
+        ikon: 'fil',
+        filer: [
+          {
+            navn: 'index.html',
+            innhold: `<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Min side</title>
+</head>
+<body>
+  <h1>Hei!</h1>
+  <p>Skriv koden din her.</p>
+</body>
+</html>
+`
+          }
+        ]
+      },
+      {
+        navn: 'PWA-startmal',
+        ikon: 'app',
+        filer: [
+          {
+            navn: 'index.html',
+            innhold: `<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Min app</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="ikon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0F1115">
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0F1115; color: #E5E7EB; padding: 24px; }
+  </style>
+</head>
+<body>
+  <h1>Min app</h1>
+  <p>Denne appen virker uten nett når den er installert.</p>
+
+  <script>
+    // Registrer service workeren (virker ikke i forhåndsvisningen,
+    // bare når filene ligger på GitHub Pages)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function (feil) {
+        console.warn('Service worker ble ikke registrert:', feil);
+      });
+    }
+  <\/script>
+</body>
+</html>
+`
+          },
+          {
+            navn: 'manifest.json',
+            innhold: `{
+  "name": "Min app",
+  "short_name": "Min app",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0F1115",
+  "theme_color": "#0F1115",
+  "icons": [
+    { "src": "ikon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "ikon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+`
+          },
+          {
+            navn: 'sw.js',
+            innhold: `// Bytt versjonsnummeret hver gang du endrer appen
+const VERSJON = 'minapp-v1';
+
+// Filene appen trenger. Legg til ikon-192.png og ikon-512.png
+// når du har lastet dem opp. En fil som mangler, stopper hele lagringen.
+const FILER = [
+  './',
+  'index.html',
+  'manifest.json'
+];
+
+// Installering: legg alle filene i lageret
+self.addEventListener('install', function (hendelse) {
+  hendelse.waitUntil(
+    caches.open(VERSJON).then(function (lager) {
+      return lager.addAll(FILER);
+    })
+  );
+  self.skipWaiting();
+});
+
+// Ny versjon: slett gamle lagre
+self.addEventListener('activate', function (hendelse) {
+  hendelse.waitUntil(
+    caches.keys().then(function (navn) {
+      return Promise.all(navn.filter(function (n) {
+        return n !== VERSJON;
+      }).map(function (n) {
+        return caches.delete(n);
+      }));
+    })
+  );
+  self.clients.claim();
+});
+
+// Henting: svar fra lageret først, ellers fra nettet
+self.addEventListener('fetch', function (hendelse) {
+  hendelse.respondWith(
+    caches.match(hendelse.request, { ignoreSearch: true }).then(function (svar) {
+      return svar || fetch(hendelse.request);
+    })
+  );
+});
+`
+          }
+        ]
+      },
+      {
+        navn: 'Liste med lagring',
+        ikon: 'liste',
+        filer: [
+          {
+            navn: 'index.html',
+            innhold: `<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Min liste</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Min liste</h1>
+
+  <form id="skjema">
+    <input id="nyttPunkt" placeholder="Skriv noe …" autocomplete="off">
+    <button type="submit">Legg til</button>
+  </form>
+
+  <ul id="liste"></ul>
+
+  <script src="app.js"><\/script>
+</body>
+</html>
+`
+          },
+          {
+            navn: 'style.css',
+            innhold: `body {
+  font-family: system-ui, sans-serif;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+}
+
+input {
+  flex: 1;
+  font-size: 16px;
+  padding: 10px;
+}
+
+button {
+  font-size: 16px;
+  padding: 10px 16px;
+}
+
+li {
+  padding: 10px 0;
+  border-bottom: 1px solid #ddd;
+  cursor: pointer;
+}
+
+li.ferdig {
+  text-decoration: line-through;
+  color: #999;
+}
+`
+          },
+          {
+            navn: 'app.js',
+            innhold: `// Nøkkelen i localStorage. Prefikset «minliste:» gjør at den
+// ikke blander seg med andre apper på samme nettsted.
+const NOKKEL = 'minliste:punkter';
+
+const skjema = document.getElementById('skjema');
+const felt = document.getElementById('nyttPunkt');
+const liste = document.getElementById('liste');
+
+// Hent lagrede punkter, eller start med en tom liste
+let punkter = JSON.parse(localStorage.getItem(NOKKEL) || '[]');
+
+function lagre() {
+  localStorage.setItem(NOKKEL, JSON.stringify(punkter));
+}
+
+function tegnListe() {
+  liste.textContent = '';
+  punkter.forEach(function (punkt, i) {
+    const rad = document.createElement('li');
+    rad.textContent = punkt.tekst;
+    if (punkt.ferdig) rad.className = 'ferdig';
+
+    // Trykk på et punkt for å krysse det av
+    rad.addEventListener('click', function () {
+      punkter[i].ferdig = !punkter[i].ferdig;
+      lagre();
+      tegnListe();
+    });
+    liste.appendChild(rad);
+  });
+}
+
+skjema.addEventListener('submit', function (hendelse) {
+  hendelse.preventDefault();
+  const tekst = felt.value.trim();
+  if (tekst === '') return;
+  punkter.push({ tekst: tekst, ferdig: false });
+  felt.value = '';
+  lagre();
+  tegnListe();
+});
+
+tegnListe();
+console.log('Listen har ' + punkter.length + ' punkter');
+`
+          }
+        ]
+      }
+    ];
+
+
+    // =====================================================================
+    // BOLK 15: EKSPORT OG IMPORT
+    // Et prosjekt kan lagres som én .json-fil (sikkerhetskopi) og hentes
+    // inn igjen. Import tar også imot listen som «Lagre i iCloud» lager.
+    // =====================================================================
+
+    function eksporterProsjekt(p) {
+      const data = {
+        format: 'kodeeditor-prosjekt',
+        versjon: 1,
+        navn: p.navn,
+        status: p.status,
+        eksportert: new Date().toISOString(),
+        filer: p.filer.map((fil) => ({ navn: fil.navn, innhold: fil.innhold }))
+      };
+      const dato = new Date().toISOString().slice(0, 10);
+      const filnavn = trygtMappenavn(p.navn) + ' ' + dato + '.json';
+      const fil = new File([JSON.stringify(data, null, 2)], filnavn, { type: 'application/json' });
+
+      // På iPad: del-arket, der du kan velge «Arkiver i Filer».
+      // Ellers: last ned filen på vanlig måte.
+      if (navigator.canShare && navigator.canShare({ files: [fil] })) {
+        navigator.share({ files: [fil], title: p.navn }).catch((feil) => {
+          if (feil.name !== 'AbortError') lastNed(fil);
+        });
+      } else {
+        lastNed(fil);
+      }
+    }
+
+    // Laster ned en fil ved å lage en usynlig lenke og trykke på den
+    function lastNed(fil) {
+      const adresse = URL.createObjectURL(fil);
+      const lenke = document.createElement('a');
+      lenke.href = adresse;
+      lenke.download = fil.name;
+      document.body.appendChild(lenke);
+      lenke.click();
+      lenke.remove();
+      setTimeout(() => URL.revokeObjectURL(adresse), 10000);
+    }
+
+    // Gjør innholdet i en importert fil om til { navn, status, filer },
+    // eller null hvis vi ikke kjenner igjen formatet.
+    function lesImport(data, filnavn) {
+      // Vår egen eksport
+      if (data && data.format === 'kodeeditor-prosjekt' && Array.isArray(data.filer)) {
+        return {
+          navn: String(data.navn || 'Importert prosjekt'),
+          status: STATUSER.some((s) => s.navn === data.status) ? data.status : 'Idé',
+          filer: data.filer.map((f) => ({ navn: String(f.navn), innhold: String(f.innhold || '') }))
+        };
+      }
+      // Listen fra «Lagre i iCloud»
+      if (Array.isArray(data) && data.length > 0 && data.every((f) => f && f.filnavn !== undefined)) {
+        return {
+          navn: String(data[0].mappe || filnavn.replace(/\.json$/i, '')),
+          status: 'Idé',
+          filer: data.map((f) => ({ navn: String(f.filnavn), innhold: String(f.innhold || '') }))
+        };
+      }
+      return null;
+    }
+
+    importvelger.addEventListener('change', async () => {
+      const fil = importvelger.files[0];
+      importvelger.value = '';
+      if (!fil) return;
+
+      let data;
+      try {
+        data = JSON.parse(await fil.text());
+      } catch (feil) {
+        await visInfo('Kunne ikke importere', '«' + fil.name + '» er ikke gyldig JSON.');
+        return;
+      }
+      const innhold = lesImport(data, fil.name);
+      if (!innhold || innhold.filer.length === 0) {
+        await visInfo('Kunne ikke importere', '«' + fil.name + '» ser ikke ut som et eksportert prosjekt.');
+        return;
+      }
+
+      const alle = await hentAlleProsjekter();
+      const p = lagNyttProsjekt(unikNavn(innhold.navn, alle.map((a) => a.navn)), innhold.filer);
+      p.status = innhold.status;
+      await lagreProsjekt(p);
+      await tegnOversikt();
+      visBeskjed('Importerte «' + p.navn + '» med ' + p.filer.length + ' filer.');
+    });
+
+
+    // =====================================================================
+    // BOLK 16: DIALOGER OG BESKJEDER
+    // Én felles dialog brukes til alle spørsmål. visDialog gir et løfte
+    // (Promise) som blir ferdig når du trykker på en knapp.
+    // =====================================================================
+
+    const dialog = document.getElementById('dialog');
+    const dialogTittel = document.getElementById('dialogTittel');
+    const dialogTekst = document.getElementById('dialogTekst');
+    const dialogFelt = document.getElementById('dialogFelt');
+    const dialogKnapper = document.getElementById('dialogKnapper');
+
+    // valg = { tittel, tekst, felt (startverdi, eller null for ingen felt), knapper }
+    // Gir { knapp: verdien til knappen du trykket, tekst: det som står i feltet }
+    function visDialog(valg) {
+      return new Promise((ferdig) => {
+        dialogTittel.textContent = valg.tittel;
+        dialogTekst.textContent = valg.tekst || '';
+        dialogFelt.hidden = valg.felt === undefined || valg.felt === null;
+        dialogFelt.value = dialogFelt.hidden ? '' : valg.felt;
+        dialogKnapper.textContent = '';
+
+        function lukk(verdi) {
+          dialog.close();
+          ferdig({ knapp: verdi, tekst: dialogFelt.value.trim() });
+        }
+
+        valg.knapper.forEach((k) => {
+          const knapp = lag('button', 'knapp' + (k.stil ? ' ' + k.stil : ''), k.tekst);
+          knapp.type = 'button';
+          knapp.addEventListener('click', () => lukk(k.verdi));
+          dialogKnapper.appendChild(knapp);
+        });
+
+        // Enter i feltet = siste knapp (den viktigste). Esc = avbryt.
+        dialogFelt.onkeydown = (h) => {
+          if (h.key === 'Enter') {
+            h.preventDefault();
+            lukk(valg.knapper[valg.knapper.length - 1].verdi);
+          }
+        };
+        dialog.oncancel = (h) => {
+          h.preventDefault();
+          lukk(null);
+        };
+
+        dialog.showModal();
+        if (!dialogFelt.hidden) {
+          dialogFelt.focus();
+          dialogFelt.select();
+        }
+      });
+    }
+
+    // Spør om en tekst. Gir teksten, eller null hvis du trykket Avbryt.
+    async function sporOmTekst(tittel, tekst, startverdi, knappetekst) {
+      const svar = await visDialog({
+        tittel: tittel,
+        tekst: tekst,
+        felt: startverdi,
+        knapper: [{ tekst: 'Avbryt', verdi: null }, { tekst: knappetekst, verdi: 'ok', stil: 'aksent' }]
+      });
+      return svar.knapp === 'ok' ? svar.tekst : null;
+    }
+
+    // Spør ja/nei. Gir true hvis du trykket på knappen, ellers false.
+    async function bekreft(tittel, tekst, knappetekst, farlig) {
+      const svar = await visDialog({
+        tittel: tittel,
+        tekst: tekst,
+        knapper: [{ tekst: 'Avbryt', verdi: null }, { tekst: knappetekst, verdi: 'ja', stil: farlig ? 'fare' : 'aksent' }]
+      });
+      return svar.knapp === 'ja';
+    }
+
+    // Viser en melding med én OK-knapp
+    async function visInfo(tittel, tekst) {
+      await visDialog({ tittel: tittel, tekst: tekst, knapper: [{ tekst: 'OK', verdi: 'ok', stil: 'aksent' }] });
+    }
+
+    // Liten beskjed nederst på skjermen, med valgfri knapp
+    let beskjedTidtaker = null;
+    function visBeskjed(tekst, knappetekst, handling) {
+      const boks = document.getElementById('beskjed');
+      const knapp = document.getElementById('beskjedKnapp');
+      document.getElementById('beskjedTekst').textContent = tekst;
+      knapp.hidden = !knappetekst;
+      knapp.textContent = knappetekst || '';
+      knapp.onclick = handling || null;
+      boks.hidden = false;
+      clearTimeout(beskjedTidtaker);
+      if (!knappetekst) beskjedTidtaker = setTimeout(() => { boks.hidden = true; }, 4000);
+    }
+
+
+    // =====================================================================
+    // BOLK 17: SKJERMER OG OPPSTART
+    // Adressen bestemmer hvilken skjerm som vises:
+    //   ...#/prosjekt/<id>  = editoren      (ingen # = oversikten)
+    // Da virker også «tilbake» i Safari.
+    // =====================================================================
+
+    async function visOversikt() {
+      await lagreNaa();
+      prosjekt = null;
+      aktivFil = null;
+      visning.removeAttribute('srcdoc'); // stopp appen som kjørte
+      visning.src = 'about:blank';
+      editorSkjerm.hidden = true;
+      oversiktSkjerm.hidden = false;
+      await tegnOversikt();
+    }
+
+    async function apneProsjekt(id) {
+      const p = await hentProsjekt(id);
+      if (!p) {
+        location.hash = '';
+        return;
+      }
+      prosjekt = p;
+      aktivFil = finnFil(p, p.aktivFil) || p.filer[0];
+      sisteFunn = [];
+      sisteKart = [];
+
+      oversiktSkjerm.hidden = true;
+      editorSkjerm.hidden = false;
+
+      tomKonsoll();
+      skrivTilKonsoll('system', 'Trykk Kjør for å se resultatet.');
+      kjortFil.textContent = '';
+      visning.removeAttribute('src');
+      visning.srcdoc = '';
+
+      kodefelt.value = aktivFil.innhold;
+      kodefelt.scrollTop = 0;
+      oppdaterTittel();
+      visLagretStatus('lagret');
+      sjekkProsjekt(); // tegner også faner, linjenumre og problemer
+      oppdaterMarkor();
+    }
+
+    function visRiktigSkjerm() {
+      const treff = location.hash.match(/^#\/prosjekt\/(.+)$/);
+      if (treff) apneProsjekt(decodeURIComponent(treff[1]));
+      else visOversikt();
+    }
+    window.addEventListener('hashchange', visRiktigSkjerm);
+
+    // Knappene i editoren
+    document.getElementById('tilbakeKnapp').addEventListener('click', () => { location.hash = ''; });
+    document.getElementById('kjorKnapp').addEventListener('click', () => kjor());
+    document.getElementById('lagreKnapp').addEventListener('click', lagreIICloud);
+    document.getElementById('apneKnapp').addEventListener('click', () => filvelger.click());
+    document.getElementById('tomKnapp').addEventListener('click', tomKonsoll);
+
+    // Oppstart
+    async function start() {
+      settInnIkoner();
+      tilpassHoyde();
+      visNettStatus();
+      tegnMaler();
+      registrerServiceWorker();
+      bePersistentLagring();
+      try {
+        await flyttGammelKode();
+      } catch (feil) {
+        console.warn('Kunne ikke flytte gammel kode:', feil);
+      }
+      visRiktigSkjerm();
+    }
+
+    start();
+  </script>
+</body>
+</html>
