@@ -28,7 +28,7 @@ Ingenting hentes fra nett. Alt appen trenger, ligger i disse filene.
 Bytt versjonsnummeret øverst i `sw.js` hver gang du endrer en fil:
 
 ```js
-const VERSJON = 'kodeeditor-v2';   // neste gang: 'kodeeditor-v3'
+const VERSJON = 'kodeeditor-v3';   // neste gang: 'kodeeditor-v4'
 ```
 
 Uten dette fortsetter iPaden å vise den gamle versjonen fra lageret. Når en ny
@@ -117,6 +117,9 @@ snarveien lagrer dem lokalt med en gang.
   Filer som `index.html` peker på med `<link href="style.css">` og
   `<script src="app.js">`, limes inn automatisk. `fetch('data.json')` henter filen
   fra prosjektet, og lenker til andre HTML-filer i prosjektet virker.
+- **Live**-bryteren ved siden av Kjør: når den er på, kjøres koden automatisk
+  ett sekund etter at du har sluttet å skrive, uansett hvilken fil i prosjektet
+  du endrer. Appen husker om bryteren var på eller av til neste gang.
 - **Konsollen** viser `console.log`, feil og filer som mangler. Trykk på `app.js:12`
   for å hoppe til linjen.
 - **Problemer** viser feil (røde) og advarsler (gule) mens du skriver.

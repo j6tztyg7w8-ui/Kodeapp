@@ -389,7 +389,58 @@
       text-overflow: ellipsis;
     }
 
-    .verktoy { display: flex; gap: 8px; }
+    .verktoy { display: flex; gap: 8px; align-items: center; }
+
+    /* Live-bryteren: en avkrysningsboks som ser ut som en bryter.
+       Selve boksen er usynlig, men fortsatt den du trykker på. */
+    .live-bryter {
+      position: relative;
+      min-height: 44px;
+      padding: 0 12px 0 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 10px;
+      color: var(--dempet);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .live-bryter input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+    }
+    .live-bryter .spor {
+      width: 40px;
+      height: 24px;
+      border-radius: 12px;
+      background: var(--kant);
+      position: relative;
+      transition: background 0.15s;
+      flex: none;
+    }
+    /* Den runde knotten inni sporet */
+    .live-bryter .spor::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--dempet);
+      transition: transform 0.15s, background 0.15s;
+    }
+    .live-bryter input:checked + .spor { background: var(--aksent); }
+    .live-bryter input:checked + .spor::after {
+      transform: translateX(16px);
+      background: var(--aksent-tekst);
+    }
+    .live-bryter input:checked ~ span:last-child { color: var(--aksent); }
+    .live-bryter input:focus-visible + .spor { outline: 2px solid var(--aksent); outline-offset: 2px; }
 
     .arbeidsflate {
       flex: 1;
@@ -857,6 +908,12 @@
       <div class="verktoy">
         <button id="apneKnapp" class="knapp" type="button"><span data-ikon="mappe"></span><span class="knappetekst">Åpne</span></button>
         <button id="lagreKnapp" class="knapp" type="button"><span data-ikon="sky"></span><span class="knappetekst">Lagre i iCloud</span></button>
+        <!-- Live-bryteren: kjører koden automatisk når du slutter å skrive (bolk 8b) -->
+        <label class="live-bryter" title="Kjør automatisk når du slutter å skrive">
+          <input id="liveBryter" type="checkbox" role="switch">
+          <span class="spor" aria-hidden="true"></span>
+          <span>Live</span>
+        </label>
         <button id="kjorKnapp" class="knapp aksent" type="button"><span data-ikon="kjor"></span><span class="knappetekst">Kjør</span></button>
       </div>
     </header>
@@ -973,6 +1030,7 @@
     const markorPos = document.getElementById('markorPos');
     const filvelger = document.getElementById('filvelger');
     const importvelger = document.getElementById('importvelger');
+    const liveBryter = document.getElementById('liveBryter');
 
     // Tilstand: det appen husker mens den kjører
     let prosjekt = null;     // prosjektet som er åpent i editoren
@@ -981,6 +1039,7 @@
     let sisteKart = [];      // hvilken fil og linje hver linje i forhåndsvisningen kom fra
     let lagreTidtaker = null;
     let sjekkTidtaker = null;
+    let liveTidtaker = null;  // venter med å kjøre når Live er på
 
     // Statusene et prosjekt kan ha. «klasse» bestemmer fargen på merket.
     const STATUSER = [
@@ -1958,6 +2017,7 @@
       planleggLagring();
       tegnEditor();      // linjenumre med en gang
       planleggSjekk();   // feilsjekk litt etterpå
+      planleggLiveKjoring(); // kjør litt etterpå, hvis Live er på
       oppdaterMarkor();
     });
 
@@ -1979,6 +2039,7 @@
       prosjekt.endret = Date.now();
       byttFil(navn);
       sjekkProsjekt();
+      planleggLiveKjoring();
     }
 
     // Sjekker at et filnavn er lov. Gir en feilmelding, eller null hvis alt er greit.
@@ -2018,6 +2079,7 @@
         prosjekt.endret = Date.now();
         byttFil(nyttNavn);
         sjekkProsjekt();
+        planleggLiveKjoring();
       }
 
       if (valg.knapp === 'slett') {
@@ -2031,6 +2093,7 @@
         prosjekt.endret = Date.now();
         byttFil(prosjekt.filer[0].navn);
         sjekkProsjekt();
+        planleggLiveKjoring();
       }
     }
 
@@ -2299,6 +2362,7 @@
     // Kjør-knappen
     function kjor(onsketFil) {
       if (!prosjekt) return;
+      clearTimeout(liveTidtaker); // en ventende live-kjøring trengs ikke lenger
       tomKonsoll();
 
       // 1. Rett smarte anførselstegn
@@ -2338,6 +2402,47 @@
       skrivTilKonsoll('system', 'Kjørte ' + startfil + ' kl. ' + tid);
       visning.srcdoc = resultat.html;
     }
+
+
+    // =====================================================================
+    // BOLK 8b: LIVE
+    // Når bryteren «Live» er på, kjøres koden av seg selv ett sekund etter
+    // at du har sluttet å skrive, uansett hvilken fil i prosjektet du endrer.
+    // Valget huskes i localStorage («kodeeditor:live»).
+    // =====================================================================
+
+    const LIVE_VENTETID = 1000; // millisekunder
+
+    // Starter nedtellingen på nytt ved hvert tastetrykk.
+    // Først når du har vært stille i ett sekund, kjøres koden.
+    function planleggLiveKjoring() {
+      if (!liveBryter.checked || !prosjekt) return;
+      clearTimeout(liveTidtaker);
+      liveTidtaker = setTimeout(kjorLive, LIVE_VENTETID);
+    }
+
+    // Kjører koden, men lar deg skrive videre uten avbrudd.
+    // Hvis appen din flytter fokus inn i forhåndsvisningen (for eksempel med
+    // felt.focus()), flytter vi det tilbake til kodefeltet.
+    function kjorLive() {
+      const skrevIKoden = document.activeElement === kodefelt;
+      kjor();
+      if (skrevIKoden) {
+        visning.addEventListener('load', () => {
+          if (document.activeElement === visning) kodefelt.focus();
+        }, { once: true });
+      }
+    }
+
+    // Husk valget, og kjør med en gang når du slår Live på
+    liveBryter.addEventListener('change', () => {
+      lagreLokalt('live', liveBryter.checked ? 'ja' : 'nei');
+      if (liveBryter.checked) kjor();
+      else clearTimeout(liveTidtaker);
+    });
+
+    // Hent valget fra forrige gang
+    liveBryter.checked = hentLokalt('live') === 'ja';
 
 
     // =====================================================================
@@ -2423,6 +2528,7 @@
         byttFil(sisteNavn);
         sjekkProsjekt();
         lagreNaa();
+        planleggLiveKjoring();
       }
     });
 
@@ -3116,6 +3222,7 @@ console.log('Listen har ' + punkter.length + ' punkter');
     // =====================================================================
 
     async function visOversikt() {
+      clearTimeout(liveTidtaker);
       await lagreNaa();
       prosjekt = null;
       aktivFil = null;
@@ -3152,6 +3259,7 @@ console.log('Listen har ' + punkter.length + ' punkter');
       visLagretStatus('lagret');
       sjekkProsjekt(); // tegner også faner, linjenumre og problemer
       oppdaterMarkor();
+      if (liveBryter.checked) kjor(); // Live: vis resultatet med en gang
     }
 
     function visRiktigSkjerm() {

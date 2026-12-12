@@ -6,9 +6,9 @@
 // =====================================================================
 
 // VERSJON: bytt tallet hver gang du endrer en av filene under,
-// for eksempel fra 'kodeeditor-v2' til 'kodeeditor-v3'.
+// for eksempel fra 'kodeeditor-v3' til 'kodeeditor-v4'.
 // Da henter iPaden de nye filene og sletter det gamle lageret.
-const VERSJON = 'kodeeditor-v2';
+const VERSJON = 'kodeeditor-v3';
 
 // Alle filene appen trenger. Lager du en ny fil som appen bruker,
 // må den inn her. Er ett navn stavet feil, feiler hele lagringen.
